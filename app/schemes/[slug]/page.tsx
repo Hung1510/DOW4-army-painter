@@ -9,6 +9,7 @@ import { Gallery } from "@/components/Gallery";
 import { JsonLd } from "@/components/JsonLd";
 import { Avatar, BadgeChip, FactionGlyph, NoShot, SchemeCard } from "@/components/SchemeCard";
 import { UpvoteButton } from "@/components/UpvoteButton";
+import { CopyCount } from "@/components/LiveCounts";
 import { getSchemeWithShots } from "@/lib/community";
 import { BADGES, SCHEMES, SOURCE, factionOf, getPainter, schemeHref, subHref, toCard, type Scheme } from "@/lib/data";
 import { absoluteUrl, site } from "@/lib/site";
@@ -40,9 +41,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description,
       url: schemeHref(s),
       type: "article",
-      ...(s.images[0] ? { images: [{ url: s.images[0], alt: `${s.name} in Dawn of War 4` }] } : {}),
     },
-    twitter: { title, description, ...(s.images[0] ? { images: [s.images[0]] } : {}) },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 
@@ -272,7 +272,7 @@ export default async function SchemePage({ params }: Props) {
               <span className="mt-0.5 text-[10px] uppercase tracking-widest text-ash">Upvotes</span>
             </div>
             <div className="grid place-items-center p-3">
-              <span className="text-base text-parchment">{new Intl.NumberFormat("en").format(s.copies)}</span>
+              <span className="text-base text-parchment"><CopyCount code={s.code} base={s.copies} compact={false} /></span>
               <span className="text-[10px] uppercase tracking-widest text-ash">Copies</span>
             </div>
             <div className="grid place-items-center p-3">

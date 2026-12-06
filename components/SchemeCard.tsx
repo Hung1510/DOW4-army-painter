@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BADGES, COLOR_HEX, factionOf, type CardScheme } from "@/lib/constants";
 import { ArmyButton } from "./ArmyButton";
 import { CopyButton } from "./CopyButton";
+import { CopyCount } from "./LiveCounts";
 import { UpvoteButton } from "./UpvoteButton";
 
 const fmt = new Intl.NumberFormat("en", { notation: "compact" });
@@ -162,7 +163,7 @@ export function SchemeCard({ scheme, priority = false }: { scheme: CardScheme; m
           <div className="flex items-center justify-between font-mono text-xs text-ash">
             <UpvoteButton code={scheme.code} upvotes={scheme.upvotes} compact />
             <span title="Times this code was copied">
-              ⧉ <span className="text-parchment">{fmt.format(scheme.copies)}</span> copies
+              ⧉ <span className="text-parchment"><CopyCount code={scheme.code} base={scheme.copies} /></span> copies
             </span>
             <ArmyButton slug={scheme.slug} name={scheme.name} />
           </div>

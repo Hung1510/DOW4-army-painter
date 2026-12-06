@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { JsonLd } from "@/components/JsonLd";
 import { Hotkeys } from "@/components/Hotkeys";
+import { LiveCountsProvider } from "@/components/LiveCounts";
 import { ToastProvider } from "@/components/Toast";
 import { Tracker } from "@/components/Tracker";
 import { totals } from "@/lib/data";
@@ -82,11 +83,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <ToastProvider>
+          <LiveCountsProvider>
           <Header hud={totals()} />
           <main id="main">{children}</main>
           <Footer />
           <Hotkeys />
           <Tracker />
+          </LiveCountsProvider>
         </ToastProvider>
       </body>
     </html>

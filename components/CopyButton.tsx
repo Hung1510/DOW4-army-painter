@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useToast } from "./Toast";
+import { useLive } from "./LiveCounts";
 import { trackCopy } from "./Tracker";
 import { useSchemeCounters } from "./useLocalCounters";
 
@@ -37,6 +38,7 @@ export function CopyButton({
 }) {
   const toast = useToast();
   const { markCopied } = useSchemeCounters(code);
+  const { live, patch } = useLive(code);
   const [done, setDone] = useState(false);
 
   const onClick = async (e: React.MouseEvent) => {
@@ -46,6 +48,7 @@ export function CopyButton({
     if (ok) {
       markCopied();
       trackCopy(code);
+      patch({ copies: (live?.copies ?? 0) + 1 });
       setDone(true);
       toast(`Copied ${code} — paste it in Army Painter › Redeem Scheme Code`);
       setTimeout(() => setDone(false), 1600);
