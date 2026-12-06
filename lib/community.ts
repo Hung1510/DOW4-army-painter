@@ -31,8 +31,8 @@ type PendingInput =
   | { kind: "shots"; slug: string; schemeName: string; by: string; images: string[] };
 
 // ---------- dev fallback ----------
-const g = globalThis as unknown as { __community?: { pending: Map<string, Pending>; community: Map<string, Scheme>; shots: Map<string, string[]>; rl: Map<string, number> } };
-const mem = (g.__community ??= { pending: new Map(), community: new Map(), shots: new Map(), rl: new Map() });
+const g = globalThis as unknown as { __community?: { pending: Map<string, Pending>; community: Map<string, Scheme>; shots: Map<string, string[]>; rl: Map<string, number>; status: Map<string, string> } };
+const mem = (g.__community ??= { pending: new Map(), community: new Map(), shots: new Map(), rl: new Map(), status: new Map() });
 
 export const storageEnabled = !!redis;
 
@@ -80,8 +80,29 @@ async function takePending(id: string): Promise<Pending | null> {
   return v ? (typeof v === "string" ? JSON.parse(v) : v) : null;
 }
 
+// Decisions are remembered for 90 days so submitters can see what happened to their post
+async function setStatus(id: string, value: string) {
+  if (!redis) mem.status.set(id, value);
+  else await redis.set(`${K}:status:${id}`, value, { ex: 60 * 60 * 24 * 90 });
+}
+
+export type SubmissionStatus = { id: string; state: "pending" | "approved" | "rejected" | "unknown"; slug?: string };
+
+export async function getStatuses(ids: string[]): Promise<SubmissionStatus[]> {
+  const pending = new Set((await listPending()).map((p) => p.id));
+  return Promise.all(
+    ids.map(async (id): Promise<SubmissionStatus> => {
+      if (pending.has(id)) return { id, state: "pending" };
+      const v = !redis ? mem.status.get(id) : await redis.get<string>(`${K}:status:${id}`);
+      if (!v) return { id, state: "unknown" };
+      if (v.startsWith("approved:")) return { id, state: "approved", slug: v.slice(9) };
+      return { id, state: "rejected" };
+    }),
+  );
+}
+
 export async function reject(id: string) {
-  await takePending(id);
+  if (await takePending(id)) await setStatus(id, "rejected");
 }
 
 export async function approve(id: string) {
@@ -91,6 +112,7 @@ export async function approve(id: string) {
   if (p.kind === "shots") {
     if (!redis) mem.shots.set(p.slug, [...(mem.shots.get(p.slug) ?? []), ...p.images]);
     else await redis.rpush(`${K}:shots:${p.slug}`, ...p.images);
+    await setStatus(id, `approved:${p.slug}`);
     return { slug: p.slug };
   }
 
@@ -129,6 +151,7 @@ export async function approve(id: string) {
   };
   if (!redis) mem.community.set(slug, scheme);
   else await redis.hset(`${K}:community`, { [slug]: JSON.stringify(scheme) });
+  await setStatus(id, `approved:${slug}`);
   return { slug };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { rememberSubmission } from "./MySubmissions";
 import { ShotUploader, readyUrls, stillUploading, type Shot } from "./ShotUploader";
 
 // "Got this scheme in your army? Post your screenshots" — on every scheme page.
@@ -23,6 +24,7 @@ export function AddShots({ slug, name, empty }: { slug: string; name: string; em
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Couldn't send");
+      rememberSubmission({ id: json.id, kind: "shots", name, at: new Date().toISOString() });
       setState("ok");
       setMsg(json.message);
       setShots([]);

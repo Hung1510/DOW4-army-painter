@@ -45,9 +45,9 @@ export async function POST(req: Request) {
   if ((await getAllSchemes()).some((s) => s.code === p.code))
     return NextResponse.json({ error: `Code ${p.code} is already in the archive` }, { status: 409 });
 
-  await addPending({ kind: "scheme", payload: p, images });
+  const item = await addPending({ kind: "scheme", payload: p, images });
   return NextResponse.json(
-    { ok: true, message: `“${p.name}” (${p.code}) with ${images.length} screenshot${images.length > 1 ? "s" : ""} is in the review queue and goes live once approved.` },
+    { ok: true, id: item.id, message: `“${p.name}” (${p.code}) with ${images.length} screenshot${images.length > 1 ? "s" : ""} is in the review queue and goes live once approved.` },
     { status: 201 },
   );
 }

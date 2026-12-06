@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { rememberSubmission } from "@/components/MySubmissions";
 import { ShotUploader, readyUrls, stillUploading, type Shot } from "@/components/ShotUploader";
+import { extractPalette, imagePixels, nameColors, paintColors } from "@/lib/color";
 import { CODE_RE, COLOR_HEX, FACTIONS } from "@/lib/constants";
+
+const DRAFT = "dow4codex:draft";
+const PAINTER = "dow4codex:painter";
+type Dup = { state: "idle" | "checking" | "new" | "exists"; name?: string; href?: string };
 
 type Form = {
   name: string;
@@ -33,6 +39,86 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "ok" | "error">("idle");
   const [msg, setMsg] = useState("");
+  const [restored, setRestored] = useState(false);
+  const [dup, setDup] = useState<Dup>({ state: "idle" });
+  const [suggested, setSuggested] = useState<string[]>([]);
+  const loaded = useRef(false);
+
+  // Restore an unfinished draft (and the painter name you used last time)
+  useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT) || "null");
+      if (d?.f) {
+        setF(d.f);
+        setShots((d.shots ?? []).map((u: string) => ({ id: crypto.randomUUID(), preview: u, url: u, status: "done" as const })));
+        setRestored(true);
+      } else {
+        const painter = localStorage.getItem(PAINTER);
+        if (painter) setF((x) => ({ ...x, painter }));
+      }
+    } catch {}
+    loaded.current = true;
+  }, []);
+
+  // Autosave as you type — closing the tab doesn't lose your work
+  useEffect(() => {
+    if (!loaded.current || status === "ok") return;
+    const t = setTimeout(() => {
+      try {
+        const dirty = f.name || f.code || readyUrls(shots).length;
+        if (dirty) localStorage.setItem(DRAFT, JSON.stringify({ f, shots: readyUrls(shots) }));
+      } catch {}
+    }, 400);
+    return () => clearTimeout(t);
+  }, [f, shots, status]);
+
+  const discardDraft = () => {
+    localStorage.removeItem(DRAFT);
+    setF({ ...empty, painter: localStorage.getItem(PAINTER) ?? "" });
+    setShots([]);
+    setRestored(false);
+    setStep(0);
+  };
+
+  // Live duplicate check once the code is 6 valid characters
+  useEffect(() => {
+    const code = f.code.trim();
+    if (!CODE_RE.test(code)) return setDup({ state: "idle" });
+    setDup({ state: "checking" });
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/schemes/check?code=${encodeURIComponent(code)}`, { signal: ctrl.signal })
+        .then((r) => r.json())
+        .then((j) => setDup(j.exists ? { state: "exists", name: j.name, href: j.href } : { state: "new" }))
+        .catch(() => {});
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [f.code]);
+
+  // Read the cover screenshot's colors and suggest tags (k-means in CIELAB, runs locally)
+  const cover0 = shots.find((s) => s.status !== "error");
+  useEffect(() => {
+    if (step !== 2 || !cover0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const blob = await (await fetch(cover0.preview)).blob();
+        const pal = extractPalette(await imagePixels(blob), 6);
+        const named = Object.fromEntries(COLORS.filter((c) => COLOR_HEX[c]).map((c) => [c, COLOR_HEX[c]]));
+        const names = nameColors(paintColors(pal, 4), named, 4);
+        if (cancelled) return;
+        setSuggested(names);
+        setF((x) => (x.colors.length ? x : { ...x, colors: names }));
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, cover0?.preview]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const toggle = (k: "colors" | "styles", v: string) =>
@@ -48,6 +134,7 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
       if (f.name.trim().length < 3) e.name = "Name needs at least 3 characters.";
       if (!f.faction) e.faction = "Pick a faction.";
       if (!CODE_RE.test(f.code.trim())) e.code = "Codes are exactly 6 characters: letters, numbers, - or _.";
+      else if (dup.state === "exists") e.code = "This code is already in the archive.";
       if (f.painter.trim().length < 2) e.painter = "Your painter name (shown as credit).";
       if (f.made === "found" && f.creator.trim().length < 2) e.creator = "Who originally made it? Credit them.";
     }
@@ -70,6 +157,11 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Submission failed");
+      rememberSubmission({ id: json.id, kind: "scheme", name: f.name, code: f.code.trim(), at: new Date().toISOString() });
+      try {
+        localStorage.removeItem(DRAFT);
+        localStorage.setItem(PAINTER, f.painter.trim());
+      } catch {}
       setStatus("ok");
       setMsg(json.message);
     } catch (err) {
@@ -86,7 +178,7 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
         <p className="mx-auto mt-2 max-w-md text-ash">{msg}</p>
         <div className="mt-6 flex justify-center gap-3">
           <button
-            onClick={() => { setF(empty); setShots([]); setStep(0); setStatus("idle"); }}
+            onClick={() => { setF({ ...empty, painter: f.painter }); setShots([]); setStep(0); setStatus("idle"); setSuggested([]); }}
             className="border border-rivet px-5 py-2.5 hover:border-ash"
           >
             Submit another
@@ -103,11 +195,19 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
   const aria = (k: string) => ({ "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `${k}-err` : undefined });
   const chip = (on: boolean) =>
     `border px-2.5 py-1 text-xs ${on ? "border-gold bg-gold text-void" : "border-rivet text-ash hover:text-parchment"}`;
-  const cover = shots.find((s) => s.status !== "error");
+  const cover = cover0;
 
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
       <div>
+        {restored && (
+          <p className="mb-6 flex flex-wrap items-center justify-between gap-2 border border-gold/40 bg-gold/5 px-4 py-2.5 text-sm">
+            <span>↺ Draft restored — pick up where you left off.</span>
+            <button type="button" onClick={discardDraft} className="text-ash underline-offset-4 hover:text-blood hover:underline">
+              Start over
+            </button>
+          </p>
+        )}
         <ol className="mb-8 grid grid-cols-4 gap-2" aria-label="Progress">
           {STEPS.map((s, i) => (
             <li key={s} aria-current={i === step ? "step" : undefined}>
@@ -142,6 +242,16 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
                 <input value={f.code} onChange={(e) => set("code", e.target.value.replace(/\s/g, ""))} maxLength={6}
                   {...aria("code")} placeholder="Ab3-x9" className={`${field("code")} font-mono text-2xl tracking-[0.3em]`} />
                 {err("code")}
+                <p className="mt-1 min-h-5 text-sm" aria-live="polite">
+                  {dup.state === "checking" && <span className="text-ash">Checking the archive…</span>}
+                  {dup.state === "new" && <span className="text-toxic">✔ New code — not in the archive yet</span>}
+                  {dup.state === "exists" && (
+                    <span className="text-gold-bright">
+                      Already here as{" "}
+                      <Link href={dup.href!} className="underline">{dup.name}</Link> — post your screenshots on that page instead.
+                    </span>
+                  )}
+                </p>
               </label>
               <label className="sm:col-span-2">
                 <span className="mb-1 block text-sm">Scheme name *</span>
@@ -209,6 +319,18 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
           {step === 2 && (
             <fieldset className="space-y-6">
               <legend className="mb-4 font-display text-2xl uppercase tracking-wide">Tags</legend>
+              {suggested.length > 0 && (
+                <p className="flex flex-wrap items-center gap-2 border border-toxic/40 bg-toxic/5 px-3 py-2 text-sm">
+                  <span>◎ Detected in your screenshot:</span>
+                  {suggested.map((c) => (
+                    <span key={c} className="inline-flex items-center gap-1">
+                      <span className="size-2.5 rounded-full border border-white/20" style={{ background: COLOR_HEX[c] }} aria-hidden />
+                      {c}
+                    </span>
+                  ))}
+                  <span className="text-xs text-ash">(pre-selected — adjust below)</span>
+                </p>
+              )}
               <fieldset>
                 <legend className="mb-2 text-sm">Main colors *</legend>
                 <div className="flex flex-wrap gap-1.5">

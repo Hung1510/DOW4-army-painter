@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { COLORS, STYLES } from "@/lib/data";
+import { MySubmissions } from "@/components/MySubmissions";
 import { SubmitForm } from "./SubmitForm";
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ export default function SubmitPage() {
         <strong className="text-parchment">Copy Scheme Code</strong>. Then paste it below.
       </p>
       <div className="mt-10">
+        <MySubmissions />
         <SubmitForm colors={COLORS} styles={STYLES} />
       </div>
     </div>

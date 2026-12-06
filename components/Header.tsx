@@ -8,6 +8,7 @@ import { useArmy } from "./useArmy";
 
 const NAV = [
   { href: "/schemes", label: "Browse" },
+  { href: "/match", label: "Color Match" },
   { href: "/requests", label: "Requests" },
   { href: "/painters", label: "Painters" },
   { href: "/guide", label: "Guide" },

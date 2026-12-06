@@ -19,9 +19,9 @@ export async function POST(req: Request) {
   if (!images.length) return NextResponse.json({ error: "Add at least one screenshot" }, { status: 422 });
   const by = String(b.by ?? "").trim().slice(0, 40) || "Anonymous";
 
-  await addPending({ kind: "shots", slug: scheme.slug, schemeName: scheme.name, by, images });
+  const item = await addPending({ kind: "shots", slug: scheme.slug, schemeName: scheme.name, by, images });
   return NextResponse.json(
-    { ok: true, message: `Thanks ${by}! ${images.length} screenshot${images.length > 1 ? "s" : ""} sent for review — they'll appear on “${scheme.name}” once approved.` },
+    { ok: true, id: item.id, message: `Thanks ${by}! ${images.length} screenshot${images.length > 1 ? "s" : ""} sent for review — they'll appear on “${scheme.name}” once approved.` },
     { status: 201 },
   );
 }
