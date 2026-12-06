@@ -101,39 +101,45 @@ const labelText = ($, root, label) => {
 
 const slugFromPainterHref = (href) => href?.match(/\/painter\/([^/?#]+)/)?.[1] ?? null;
 
+// Painter link: <a class="dow4-user" href="/painter/x/"><span|img class="dow4-avatar">U</span><span>Name</span></a>
+function readUser($, a) {
+  if (!a || !a.length) return null;
+  const clone = a.clone();
+  const avatarImg = clone.find("img.dow4-avatar").attr("src") || null;
+  clone.find(".dow4-avatar").remove(); // drop the avatar initial ("U") so names aren't doubled
+  return { slug: slugFromPainterHref(a.attr("href")), name: clean(clone.text()), avatar: avatarImg };
+}
+
+const stripSize = (u) => u.replace(/-\d+x\d+(\.\w+)$/, "$1");
+
 export function parseScheme(html, url) {
   const $ = cheerio.load(html);
   const meta = (p) => $(`meta[property="${p}"], meta[name="${p}"]`).attr("content") || "";
+  const desc = meta("description") || meta("og:description");
 
-  // Drop parts of the page that would pollute the parse
-  $("script, style, noscript, header, footer, nav, form").remove();
-  $("#comments, .comments-area, .comment-list, .comment, [id^='comment-']").remove();
-  $("h2, h3").each((_, h) => {
-    if (/^More\b.*\bschemes$/i.test(clean($(h).text()))) {
-      const section = $(h).closest("section, aside, div");
-      (section.length ? section : $(h).nextAll().addBack()).remove();
-    }
-  });
-  const root = $("main").length ? $("main") : $("body");
+  // Only read the scheme itself — not comments or the "More … schemes" grid
+  $("script, style, noscript").remove();
+  $(".dow4-comments, #comments, .dow4-more").remove();
+  const root = $(".dow4-single").length ? $(".dow4-single") : $("main").length ? $("main") : $("body");
+  const panel = root.find(".dow4-panel").length ? root.find(".dow4-panel") : root;
   const text = clean(root.text());
 
   const name = clean($("h1").first().text()) || meta("og:title").split("–")[0].trim();
-  const desc = meta("description") || meta("og:description");
-
-  // Code: data attribute → meta description → any 6-char token next to a copy button
-  let code =
-    root.find("[data-code]").first().attr("data-code") ||
+  const code =
+    panel.find("code.dow4-code").first().text().trim() ||
+    panel.find("[data-code]").first().attr("data-code") ||
     desc.match(/code\s+([A-Za-z0-9_-]{6})\b/i)?.[1] ||
     "";
-  if (!code) {
-    root.find("button, a").each((_, b) => {
-      if (code || !/copy/i.test($(b).text())) return;
-      const near = clean($(b).parent().text()).match(/(?:^|\s)([A-Za-z0-9_-]{6})(?=\s|$)/);
-      if (near) code = near[1];
-    });
-  }
 
-  // Faction + sub-faction from taxonomy links
+  // <dl class="dow4-meta"><dt>Label</dt><dd>value</dd>…
+  const dd = (label) => {
+    let out = null;
+    root.find(".dow4-meta dt, dl dt").each((_, dt) => {
+      if (!out && clean($(dt).text()).toLowerCase() === label.toLowerCase()) out = $(dt).next("dd");
+    });
+    return out;
+  };
+
   let faction = null;
   let subfaction = null;
   root.find("a[href*='/faction/']").each((_, a) => {
@@ -142,69 +148,90 @@ export function parseScheme(html, url) {
     if (m[2] && !subfaction) subfaction = clean($(a).text());
     else if (!m[2] && !faction) faction = { slug: m[1], name: clean($(a).text()) };
   });
+  // fallback: post classes like "dow4_faction-necrons"
+  if (!faction) {
+    const cls = root.closest("article").attr("class") || $("article").first().attr("class") || "";
+    const f = cls.match(/dow4_faction-([\w-]+)/)?.[1];
+    if (f) faction = { slug: f, name: f.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) };
+  }
 
-  const tax = (param) => [
+  const loreDd = dd("Lore");
+  const originHref = (loreDd ?? root).find("a[href*='origin=']").first().attr("href") || "";
+  const lore = /origin=canon/.test(originHref) ? "canon" : "custom";
+  const modeText = clean(dd("Painter mode")?.text() || "");
+  const mode = /advanced|per unit/i.test(modeText) ? "advanced" : "basic";
+
+  // Colors with the source site's own hex values (style="--c:#141414")
+  const colors = [];
+  const colorHex = {};
+  root.find(".dow4-meta .dow4-color-link, a[href*='colors=']").each((_, a) => {
+    const label = clean($(a).find("span:not(.dow4-dot)").text() || $(a).text());
+    if (!label || colors.includes(label)) return;
+    colors.push(label);
+    const hex = ($(a).find(".dow4-dot").attr("style") || "").match(/--c:\s*(#[0-9a-f]{3,8})/i)?.[1];
+    if (hex) colorHex[label] = hex;
+  });
+  const styles = [
     ...new Set(
       root
-        .find(`a[href*='${param}=']`)
+        .find("a[href*='style=']")
         .map((_, a) => clean($(a).text()))
         .get()
         .filter(Boolean),
     ),
   ];
-  const colors = tax("colors").length ? tax("colors") : tax("color");
-  const styles = tax("style");
-  const originHref = root.find("a[href*='origin=']").first().attr("href") || "";
-  const lore = /origin=canon/.test(originHref) || /\bCanon\b/.test(text) ? "canon" : "custom";
-  const mode = /Advanced/i.test(text) && /Per unit/i.test(text) ? "advanced" : "basic";
 
-  // Credits — mirror the original site exactly
-  const badge = /Bounty winner/i.test(text)
+  // ---- credits ----
+  const creditBox = root.find(".dow4-credit").first();
+  const badgeEl = creditBox.find(".dow4-badge").first();
+  const badgeCls = badgeEl.attr("class") || "";
+  const badgeTxt = clean(badgeEl.text());
+  const badge = /bounty/i.test(badgeCls + badgeTxt)
     ? "bounty"
-    : /Shared find/i.test(text)
+    : /shared|found/i.test(badgeCls + badgeTxt)
       ? "shared"
-      : /★\s*Creator|\bCreator\b/.test(text)
+      : /creator/i.test(badgeCls + badgeTxt)
         ? "creator"
         : null;
 
-  const creatorBlock = labelBlock($, root, "Original creator");
-  const sharedBlock = labelBlock($, root, "Shared by");
-  const madeByMeta = desc.match(/made by ([^.]+?)\./i)?.[1]?.trim();
-
-  const creatorName =
-    (creatorBlock && labelText($, root, "Original creator")) || madeByMeta || null;
-  const creatorSlug = slugFromPainterHref(creatorBlock?.find("a[href*='/painter/']").attr("href"));
-  const sharedA = sharedBlock?.find("a[href*='/painter/']").first();
-  let sharedBy = sharedA?.length
-    ? { slug: slugFromPainterHref(sharedA.attr("href")), name: clean(sharedA.text()) }
-    : null;
-
-  // Creator-badge schemes credit the painter profile directly ("made by X")
-  let painter = sharedBy || (creatorSlug ? { slug: creatorSlug, name: creatorName } : null);
-  if (!painter) {
-    const a = root.find("a[href*='/painter/']").first();
-    if (a.length) painter = { slug: slugFromPainterHref(a.attr("href")), name: clean(a.text()) };
-  }
-  if (sharedBy && badge !== "shared" && sharedBy.slug === creatorSlug) sharedBy = null;
-
-  // Screenshots: full-size uploads (gallery links), falling back to og:image
-  const imgs = new Set();
-  root.find("a[href*='/wp-content/uploads/']").each((_, a) => {
-    const h = $(a).attr("href");
-    if (/\.(webp|png|jpe?g|avif)$/i.test(h)) imgs.add(new URL(h, BASE).href);
+  let creator = null; // { name, slug, avatar }
+  let sharer = null;
+  creditBox.find("p").each((_, p) => {
+    const el = $(p);
+    const t = clean(el.text()).replace(/\s*·?\s*Made this\?.*$/i, "");
+    const user = readUser($, el.find("a.dow4-user, a[href*='/painter/']").first());
+    if (/^(painted|made|created) by/i.test(t) || /^original creator/i.test(t)) {
+      creator = user ?? { slug: null, name: t.replace(/^(painted by|made by|created by|original creator:?)\s*/i, ""), avatar: null };
+    } else if (/^(shared|found) by/i.test(t)) {
+      sharer = user ?? { slug: null, name: t.replace(/^(shared by|found by)\s*/i, ""), avatar: null };
+    }
   });
-  if (!imgs.size) {
-    root.find("img[src*='/wp-content/uploads/']").each((_, i) => {
-      imgs.add(new URL($(i).attr("src").replace(/-\d+x\d+(\.\w+)$/, "$1"), BASE).href);
-    });
+  if (!creator && !sharer) {
+    // last resort: first painter link in the panel
+    const u = readUser($, panel.find("a.dow4-user, a[href*='/painter/']").first());
+    if (u) creator = u;
   }
-  const og = meta("og:image");
-  const images = og ? [og, ...[...imgs].filter((x) => x !== og)] : [...imgs];
+  const listedUnder = sharer ?? creator;
 
-  const upvotes = toNum(text.match(/▲\s*([\d,]+)\s*upvotes?/i)?.[1]);
-  const copies = toNum(text.match(/(?:^|[\s·|])([\d,]+)\s+cop(?:ies|y)\b(?!\s+code)/)?.[1]);
+  // ---- screenshots: full-size gallery links, hero first; never the resized copies ----
+  const imgs = [];
+  const push = (h) => {
+    if (!h || !/\/wp-content\/uploads\/.+\.(webp|png|jpe?g|avif)$/i.test(h)) return;
+    const full = stripSize(new URL(h, BASE).href);
+    if (!imgs.includes(full)) imgs.push(full);
+  };
+  push(root.find("a.dow4-hero").attr("href"));
+  root.find(".dow4-thumbs a, a[data-dow4-lightbox]").each((_, a) => push($(a).attr("href")));
+  if (!imgs.length) root.find("img[src*='/wp-content/uploads/']").each((_, i) => push($(i).attr("src")));
+  if (!imgs.length && meta("og:image")) push(meta("og:image"));
+
+  // ---- stats ----
+  const upvotes = toNum(panel.find(".dow4-vote [data-count]").first().text()) || toNum(text.match(/▲\s*([\d,]+)\s*upvotes?/i)?.[1]);
+  const copies =
+    toNum(panel.find("[data-dow4-copies] b").first().text()) ||
+    toNum(text.match(/(?:^|[\s·|])([\d,]+)\s+cop(?:ies|y)\b(?!\s+code)/)?.[1]);
   const added = text.match(/Added\s+([A-Z][a-z]+ \d{1,2}, \d{4})/)?.[1];
-  const notes = labelText($, root, "Notes") || "";
+  const notes = clean(dd("Notes")?.text() || root.find(".dow4-notes, .dow4-description").first().text() || "");
 
   const slug = new URL(url).pathname.split("/").filter(Boolean).pop();
 
@@ -218,20 +245,23 @@ export function parseScheme(html, url) {
     lore,
     mode,
     colors,
+    colorHex,
     styles,
-    description: notes || "",
-    images,
+    description: notes,
+    images: imgs,
     upvotes,
     copies,
     createdAt: added ? new Date(`${added} UTC`).toISOString().slice(0, 10) : null,
     credit: {
       badge,
-      creatorName,
-      creatorSlug,
-      painterSlug: painter?.slug ?? null,
-      painterName: painter?.name ?? null,
-      sharedBySlug: sharedBy?.slug ?? null,
-      sharedByName: sharedBy?.name ?? null,
+      creatorName: creator?.name ?? null,
+      creatorSlug: creator?.slug ?? null,
+      creatorAvatar: creator?.avatar ?? null,
+      painterSlug: listedUnder?.slug ?? null,
+      painterName: listedUnder?.name ?? null,
+      painterAvatar: listedUnder?.avatar ?? null,
+      sharedBySlug: sharer?.slug ?? null,
+      sharedByName: sharer?.name ?? null,
     },
     sourceUrl: url,
   };
@@ -246,8 +276,7 @@ async function main() {
   const results = [];
   const problems = [];
   let debugSaved = 0;
-  let debugPrinted = 0;
-  let i = 0;
+    let i = 0;
   async function worker() {
     while (i < urls.length) {
       const url = urls[i++];
@@ -259,13 +288,11 @@ async function main() {
           await mkdir(".cache/debug-samples", { recursive: true });
           await writeFile(`.cache/debug-samples/${debugSaved}.html`, html);
         }
-        if (DEBUG && debugPrinted < 2) {
-          debugPrinted++;
-          // print the scheme's main markup (scripts/styles stripped) so the parser can be checked in CI logs
+        if (DEBUG) {
+          // compact markup of the credit block → lets us verify every credit layout from CI logs
           const $d = cheerio.load(html);
-          $d("script, style, noscript, svg, header, footer, nav, link, meta").remove();
-          const main = ($d("main").html() || $d("body").html() || "").replace(/\s+/g, " ").replace(/ (srcset|sizes|decoding|loading|width|height)="[^"]*"/g, "");
-          console.log(`\n===== DEBUG ${url} =====\n${main.slice(0, 14000)}\n===== END DEBUG =====`);
+          const credit = ($d(".dow4-credit").first().html() || "").replace(/\s+/g, " ").slice(0, 900);
+          console.log(`\nCREDIT ${url} :: ${credit}`);
         }
         const s = parseScheme(html, url);
         const missing = ["code", "name", "faction", "createdAt"].filter((k) => !s[k]);
@@ -298,7 +325,12 @@ async function main() {
 
   console.log(`✔ Imported ${schemes.length} schemes → ${path.relative(process.cwd(), OUT)}`);
   if (problems.length) console.log(`⚠ ${problems.length} pages had gaps — see ${path.relative(process.cwd(), REPORT)}`);
-  if (LIMIT !== Infinity) console.dir(schemes.slice(0, 3), { depth: 4 });
+  if (LIMIT !== Infinity) {
+    for (const s of schemes)
+      console.log(
+        `ROW ${s.code} | ${s.badge ?? s.credit.badge} | creator=${s.credit.creatorName} (${s.credit.creatorSlug}) | shared=${s.credit.sharedByName} | ▲${s.upvotes} ⧉${s.copies} | ${s.images.length} img | ${s.faction}/${s.subfaction} | ${s.colors.join(",")}`,
+      );
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("import-dow4painter.mjs")) {
