@@ -1,9 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BADGES, factionOf, type CardScheme } from "@/lib/constants";
+import { BADGES, COLOR_HEX, factionOf, type CardScheme } from "@/lib/constants";
 import { ArmyButton } from "./ArmyButton";
 import { CopyButton } from "./CopyButton";
-import { PaletteStrip, SchemePreview } from "./SchemePreview";
+import { UpvoteButton } from "./UpvoteButton";
 
 const fmt = new Intl.NumberFormat("en", { notation: "compact" });
 
@@ -20,9 +20,8 @@ export function BadgeChip({ badge, className = "" }: { badge: CardScheme["badge"
   const b = BADGES[badge];
   return (
     <span
-      className={`inline-flex items-center gap-1 bg-void/85 px-1.5 py-0.5 font-display text-[11px] uppercase tracking-widest backdrop-blur ${className}`}
+      className={`inline-flex items-center gap-1 rounded-sm bg-void/85 px-2 py-0.5 text-xs font-semibold backdrop-blur ${className}`}
       style={{ color: b.tone }}
-      title={b.label}
     >
       <span aria-hidden>{b.icon}</span>
       {b.label}
@@ -30,98 +29,115 @@ export function BadgeChip({ badge, className = "" }: { badge: CardScheme["badge"
   );
 }
 
-/**
- * Scheme "unit card". Whole card links to the detail page; Copy and My Army stay
- * independent buttons. Hover/focus shows RTS selection brackets; [C] copies the hovered card.
- */
-export function SchemeCard({
-  scheme,
-  maxCopies = 1000,
-  priority = false,
-}: {
-  scheme: CardScheme;
-  maxCopies?: number;
-  priority?: boolean;
-}) {
+export function Avatar({ name, className = "size-5 text-[10px]" }: { name: string; className?: string }) {
+  // deterministic tint per painter so the same name always gets the same color
+  const hue = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center rounded-full font-bold text-void ${className}`}
+      style={{ background: `hsl(${hue} 45% 62%)` }}
+    >
+      {name.trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+}
+
+/** Shown when a scheme has no screenshot yet — invites players to add one instead of faking art. */
+export function NoShot({ scheme, compact = false }: { scheme: Pick<CardScheme, "faction" | "colors">; compact?: boolean }) {
   const f = factionOf(scheme.faction);
-  const pop = Math.max(0.04, Math.min(1, Math.log10(scheme.copies + 1) / Math.log10(maxCopies + 1)));
+  return (
+    <div className="bg-grim relative grid h-full w-full place-items-center bg-plate">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <span style={{ color: f.accent }} className="opacity-60">
+          <FactionGlyph slug={scheme.faction} className={compact ? "size-8" : "size-14"} />
+        </span>
+        <span className="font-display text-xs uppercase tracking-[0.25em] text-ash">No screenshot yet</span>
+        {!compact && <span className="text-xs text-gold">Post one ↓</span>}
+      </div>
+    </div>
+  );
+}
+
+export function ColorDots({ colors, className = "" }: { colors: string[]; className?: string }) {
+  if (!colors.length) return null;
+  return (
+    <ul className={`flex flex-wrap gap-1.5 ${className}`} aria-label={`Colors: ${colors.join(", ")}`}>
+      {colors.map((c) => (
+        <li key={c} title={c} className="size-3.5 rounded-full border border-white/25" style={{ background: COLOR_HEX[c] ?? "#555" }} />
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Scheme card — screenshot first. Whole card links to the scheme; Copy / upvote / My Army
+ * stay independent buttons. Hover or focus shows RTS selection brackets; [C] copies.
+ */
+export function SchemeCard({ scheme, priority = false }: { scheme: CardScheme; maxCopies?: number; priority?: boolean }) {
+  const f = factionOf(scheme.faction);
+  const subtitle = scheme.subfaction || (scheme.lore === "custom" ? "Custom" : "Canon");
 
   return (
-    <article data-card className="group relative flex h-full flex-col bg-hull">
+    <article data-card className="group relative flex h-full flex-col">
       <span aria-hidden className="brackets pointer-events-none absolute z-20" />
-      <div className="relative flex h-full flex-col border border-rivet transition-colors group-hover:border-steel">
+      <div className="relative flex h-full flex-col overflow-hidden rounded-sm border border-rivet bg-hull transition-colors group-hover:border-steel">
         <div className="relative aspect-[4/3] overflow-hidden bg-void">
           {scheme.image ? (
             <Image
               src={scheme.image}
               alt={`${scheme.name} — ${f.name} Army Painter scheme in Dawn of War 4`}
               fill
-              sizes="(min-width:1280px) 380px, (min-width:640px) 45vw, 100vw"
+              sizes="(min-width:1280px) 300px, (min-width:640px) 45vw, 100vw"
               className="object-cover transition duration-500 group-hover:scale-[1.04]"
               priority={priority}
             />
           ) : (
-            <SchemePreview
-              palette={scheme.palette}
-              code={scheme.code}
-              className="h-full w-full transition duration-500 group-hover:scale-[1.04]"
-            />
+            <NoShot scheme={scheme} />
           )}
-          <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-hull to-transparent" />
-          <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-            <span
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 font-display text-[11px] uppercase tracking-widest text-void"
-              style={{ background: f.accent }}
-            >
-              <FactionGlyph slug={scheme.faction} className="size-3" />
-              {f.name}
-            </span>
+          <BadgeChip badge={scheme.badge} className="absolute left-2 top-2" />
+          <div className="absolute right-2 top-2 flex gap-1.5">
             {scheme.mode === "advanced" && (
-              <span
-                className="bg-void/85 px-1.5 py-0.5 font-display text-[11px] uppercase tracking-widest text-gold-bright"
-                title="Advanced (per-unit) painter mode"
-              >
+              <span className="rounded-sm bg-void/85 px-2 py-0.5 text-xs font-semibold text-gold-bright" title="Advanced (per-unit) painter mode">
                 [A]
               </span>
             )}
-          </div>
-          <BadgeChip badge={scheme.badge} className="absolute right-2 top-2" />
-          {scheme.subfaction && (
-            <span className="absolute bottom-2 left-3 font-display text-xs uppercase tracking-[0.2em] text-parchment/90">
-              {scheme.subfaction}
-            </span>
-          )}
-        </div>
-        <PaletteStrip palette={scheme.palette} />
-
-        <div className="flex flex-1 flex-col gap-3 p-4">
-          <div>
-            <h3 className="font-display text-lg uppercase leading-tight tracking-wide">
-              <Link href={`/schemes/${scheme.slug}`} className="after:absolute after:inset-0 hover:text-gold-bright">
-                {scheme.name}
-              </Link>
-            </h3>
-            <p className="mt-1 truncate text-sm text-ash">{scheme.byline}</p>
-          </div>
-
-          {/* popularity as a segmented unit health bar */}
-          <div className="flex items-center gap-2" title={`${scheme.copies} copies`}>
-            <div className="h-1.5 flex-1 bg-plate">
-              <div className="hp h-full bg-toxic/80" style={{ width: `${pop * 100}%` }} />
-            </div>
-            <span className="w-20 text-right text-xs tabular-nums text-ash">
-              {fmt.format(scheme.copies)} copies
-            </span>
-          </div>
-
-          <div className="mt-auto flex items-center justify-between gap-2">
-            <CopyButton code={scheme.code} name={scheme.name} />
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-ash" title="Upvotes">
-                ▲ {fmt.format(scheme.upvotes)}
+            {scheme.shots > 0 && (
+              <span className="rounded-sm bg-void/85 px-2 py-0.5 text-xs font-semibold">
+                {scheme.shots} shot{scheme.shots > 1 ? "s" : ""}
               </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-2.5 p-4">
+          <h3 className="font-display text-lg font-semibold uppercase leading-tight tracking-wide">
+            <Link href={`/schemes/${scheme.slug}`} className="after:absolute after:inset-0 after:z-10 hover:text-gold-bright">
+              {scheme.name}
+            </Link>
+          </h3>
+          <p className="flex items-center gap-1.5 text-sm text-ash">
+            <span className="size-2" style={{ background: f.accent }} aria-hidden />
+            {f.name} · {subtitle}
+          </p>
+          <p className="flex min-w-0 items-center gap-1.5 text-sm text-ash">
+            <span className="shrink-0 whitespace-nowrap">{scheme.byPrefix}</span>
+            <Avatar name={scheme.byName} />
+            <span className="truncate font-semibold text-parchment">{scheme.byName}</span>
+          </p>
+          <ColorDots colors={scheme.colors} />
+
+          <div className="mt-auto pt-1">
+            <CopyButton code={scheme.code} name={scheme.name} variant="split" />
+          </div>
+          <div className="flex items-center gap-3">
+            <UpvoteButton code={scheme.code} upvotes={scheme.upvotes} />
+            <span className="text-sm text-ash">
+              <strong className="text-parchment">{fmt.format(scheme.copies)}</strong> copies
+            </span>
+            <span className="ml-auto">
               <ArmyButton slug={scheme.slug} name={scheme.name} />
-            </div>
+            </span>
           </div>
         </div>
       </div>

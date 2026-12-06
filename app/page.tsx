@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FactionHotkeys } from "@/components/FactionHotkeys";
+import { getAllSchemes } from "@/lib/community";
 import { FactionGlyph, SchemeCard } from "@/components/SchemeCard";
-import { SchemePreview } from "@/components/SchemePreview";
 import {
   FACTIONS,
   IS_DEMO,
@@ -10,7 +10,6 @@ import {
   SCHEMES,
   SOURCE,
   factionList,
-  newest,
   schemesByFaction,
   toCard,
   totals,
@@ -19,11 +18,13 @@ import {
 
 const fmt = new Intl.NumberFormat("en");
 
-export default function Home() {
+export const revalidate = 300;
+
+export default async function Home() {
   const t = totals();
-  const maxCopies = Math.max(1, ...SCHEMES.map((s) => s.copies));
+  const all = await getAllSchemes();
   // Screenshot wall for the hero (real game screenshots once imported)
-  const wall = [...SCHEMES].sort((a, b) => b.upvotes - a.upvotes).slice(0, 14);
+  const wall = SCHEMES.filter((s) => s.images.length).sort((a, b) => b.upvotes - a.upvotes).slice(0, 14);
   const factions = factionList();
 
   return (
@@ -31,19 +32,17 @@ export default function Home() {
       <FactionHotkeys factions={factions} />
       {/* ===== HERO: "select your army" screen ===== */}
       <section className="relative overflow-hidden border-b border-rivet">
-        <div aria-hidden className="absolute inset-0 opacity-30">
-          <div className="animate-pan flex h-full w-[200%] gap-2">
-            {[...wall, ...wall].map((s, i) => (
-              <div key={`${s.slug}-${i}`} className="relative h-full min-w-[14%] flex-1 overflow-hidden">
-                {s.images[0] ? (
+        {wall.length >= 6 && (
+          <div aria-hidden className="absolute inset-0 opacity-30">
+            <div className="animate-pan flex h-full w-[200%] gap-2">
+              {[...wall, ...wall].map((s, i) => (
+                <div key={`${s.slug}-${i}`} className="relative h-full min-w-[14%] flex-1 overflow-hidden">
                   <Image src={s.images[0]} alt="" fill sizes="20vw" className="object-cover" loading="lazy" />
-                ) : (
-                  <SchemePreview palette={s.palette} code={s.code} className="h-full w-full" />
-                )}
-              </div>
-            ))}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
         <div
           aria-hidden
           className="absolute inset-0 bg-[linear-gradient(90deg,#0b0c0e_25%,rgb(11_12_14/0.75)_60%,rgb(11_12_14/0.45)),linear-gradient(0deg,#0b0c0e,transparent_40%)]"
@@ -166,7 +165,7 @@ export default function Home() {
           <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {trending(6).map((s, i) => (
               <li key={s.slug}>
-                <SchemeCard scheme={toCard(s)} maxCopies={maxCopies} priority={i < 3} />
+                <SchemeCard scheme={toCard(s)} priority={i < 3} />
               </li>
             ))}
           </ul>
@@ -185,9 +184,9 @@ export default function Home() {
             </Link>
           </div>
           <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {newest(4).map((s) => (
+            {[...all].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4).map((s) => (
               <li key={s.slug}>
-                <SchemeCard scheme={toCard(s)} maxCopies={maxCopies} />
+                <SchemeCard scheme={toCard(s)} />
               </li>
             ))}
           </ul>

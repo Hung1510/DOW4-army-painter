@@ -13,7 +13,7 @@ export default function SubmitPage() {
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <h1 className="font-display text-5xl uppercase tracking-wide">Submit a scheme</h1>
       <p className="mt-3 max-w-2xl text-ash">
-        In-game: Army Painter › save your scheme › <strong className="text-parchment">Create Scheme Code</strong> ›{" "}
+        Paste your in-game screenshots, then the code from Army Painter › <strong className="text-parchment">Create Scheme Code</strong> ›{" "}
         <strong className="text-parchment">Copy Scheme Code</strong>. Then paste it below.
       </p>
       <div className="mt-10">

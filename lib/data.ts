@@ -193,6 +193,14 @@ export const painterStats = (slug: string) => {
   };
 };
 
+// Same wording as the source site: "made by" the creator; shared finds credit the original maker
+function byline(s: Scheme) {
+  const c = s.credit;
+  const byName = (c.badge === "shared" ? c.creatorName : c.painterName ?? c.creatorName) ?? "unknown";
+  const byPrefix = c.badge === "creator" || c.badge === "shared" ? "made by" : "by";
+  return { byline: `${byPrefix} ${byName}`, byPrefix, byName };
+}
+
 export const toCard = (s: Scheme): CardScheme => ({
   slug: s.slug,
   code: s.code,
@@ -208,13 +216,8 @@ export const toCard = (s: Scheme): CardScheme => ({
   copies: s.copies,
   createdAt: s.createdAt,
   image: s.images[0] ?? null,
+  shots: s.images.length,
   badge: s.credit.badge,
-  // Same wording as the source site: "made by" for creators, "by" otherwise
-  byline:
-    s.credit.badge === "shared"
-      ? `made by ${s.credit.creatorName ?? "unknown"}`
-      : s.credit.badge === "creator"
-        ? `made by ${s.credit.painterName ?? s.credit.creatorName}`
-        : `by ${s.credit.painterName ?? s.credit.creatorName ?? "unknown"}`,
+  ...byline(s),
   painterSlug: s.credit.painterSlug,
 });

@@ -1,26 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AddShots } from "@/components/AddShots";
 import { ArmyButton } from "@/components/ArmyButton";
 import { CopyButton } from "@/components/CopyButton";
 import { ShareRow, Stats } from "@/components/DetailActions";
 import { Gallery } from "@/components/Gallery";
 import { JsonLd } from "@/components/JsonLd";
-import { BadgeChip, FactionGlyph, SchemeCard } from "@/components/SchemeCard";
-import { SchemePreview } from "@/components/SchemePreview";
-import { BADGES, FACTIONS, SCHEMES, SOURCE, getPainter, getScheme, schemeHref, toCard, type Scheme } from "@/lib/data";
+import { BadgeChip, ColorDots, FactionGlyph, NoShot, SchemeCard } from "@/components/SchemeCard";
+import { getSchemeWithShots } from "@/lib/community";
+import { BADGES, SCHEMES, SOURCE, factionOf, getPainter, schemeHref, toCard, type Scheme } from "@/lib/data";
 import { absoluteUrl, site } from "@/lib/site";
 
 type Props = { params: Promise<{ slug: string }> };
 
 // Every scheme is pre-rendered at build time → instant loads, fully crawlable HTML
 export const generateStaticParams = () => SCHEMES.map((s) => ({ slug: s.slug }));
-export const dynamicParams = false;
+// New community schemes render on demand; approved screenshots show up within 5 minutes
+export const dynamicParams = true;
+export const revalidate = 300;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const s = getScheme((await params).slug);
+  const s = await getSchemeWithShots((await params).slug);
   if (!s) return {};
-  const faction = FACTIONS[s.faction].name;
+  const faction = factionOf(s.faction).name;
   const maker = s.credit.creatorName || s.credit.painterName;
   // Title pattern mirrors how people search: "<name> – <faction> Army Painter Code for Dawn of War 4"
   const title = `${s.name} – ${faction} Army Painter Code ${s.code} for Dawn of War 4`;
@@ -69,23 +72,31 @@ function Credits({ s }: { s: Scheme }) {
             </dd>
           </div>
         )}
-        {c.badge === "shared" && painter && (
+        {c.badge === "shared" && (painter || c.sharedByName || c.painterName) && (
           <div className="flex gap-3">
             <dt className="w-28 shrink-0 text-ash">Shared by</dt>
             <dd>
-              <Link href={`/painters/${painter.slug}`} className="text-gold-bright hover:underline">
-                {painter.name}
-              </Link>
+              {painter ? (
+                <Link href={`/painters/${painter.slug}`} className="text-gold-bright hover:underline">
+                  {painter.name}
+                </Link>
+              ) : (
+                c.sharedByName || c.painterName
+              )}
             </dd>
           </div>
         )}
-        {!c.creatorName && painter && (
+        {!c.creatorName && (painter || c.painterName) && (
           <div className="flex gap-3">
             <dt className="w-28 shrink-0 text-ash">By</dt>
             <dd>
-              <Link href={`/painters/${painter.slug}`} className="text-gold-bright hover:underline">
-                {painter.name}
-              </Link>
+              {painter ? (
+                <Link href={`/painters/${painter.slug}`} className="text-gold-bright hover:underline">
+                  {painter.name}
+                </Link>
+              ) : (
+                c.painterName
+              )}
             </dd>
           </div>
         )}
@@ -106,9 +117,9 @@ function Credits({ s }: { s: Scheme }) {
 }
 
 export default async function SchemePage({ params }: Props) {
-  const s = getScheme((await params).slug);
+  const s = await getSchemeWithShots((await params).slug);
   if (!s) notFound();
-  const faction = FACTIONS[s.faction];
+  const faction = factionOf(s.faction);
   const more = SCHEMES.filter((x) => x.faction === s.faction && x.slug !== s.slug)
     .sort((a, b) => b.copies - a.copies)
     .slice(0, 3);
@@ -165,24 +176,15 @@ export default async function SchemePage({ params }: Props) {
             {s.images.length ? (
               <Gallery images={s.images} name={s.name} />
             ) : (
-              <SchemePreview palette={s.palette} code={s.code} className="aspect-[4/3] w-full" title={`Color preview of ${s.name}`} />
+              <div className="aspect-[4/3]">
+                <NoShot scheme={s} />
+              </div>
             )}
           </div>
-          {s.colors.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Main colors">
-              {s.colors.map((c, i) => (
-                <li key={c}>
-                  <Link
-                    href={`/schemes?color=${encodeURIComponent(c)}`}
-                    className="flex items-center gap-2 border border-rivet px-2.5 py-1 text-sm hover:border-ash"
-                  >
-                    <span className="size-3.5 border border-white/10" style={{ background: s.palette[i] ?? "#555" }} aria-hidden />
-                    {c}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ColorDots colors={s.colors} className="mt-3" />
+          <div className="mt-6">
+            <AddShots slug={s.slug} name={s.name} empty={!s.images.length} />
+          </div>
         </div>
 
         <div className="flex flex-col gap-5">

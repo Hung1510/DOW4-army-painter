@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SchemeBrowser } from "@/components/SchemeBrowser";
+import { getAllSchemes } from "@/lib/community";
 import { COLORS, SCHEMES, STYLES, factionList, toCard } from "@/lib/data";
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "All Dawn of War 4 Army Painter Codes — Search & Filter",
@@ -9,7 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/schemes" },
 };
 
-export default function BrowsePage() {
+export default async function BrowsePage() {
+  const all = await getAllSchemes();
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
       <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">Codex archive</p>
@@ -22,7 +26,7 @@ export default function BrowsePage() {
       <div className="mt-10">
         <Suspense fallback={<p className="text-ash">Loading schemes…</p>}>
           <SchemeBrowser
-            schemes={SCHEMES.map(toCard)}
+            schemes={all.map(toCard)}
             factions={factionList()}
             colorOptions={COLORS}
             styleOptions={STYLES}

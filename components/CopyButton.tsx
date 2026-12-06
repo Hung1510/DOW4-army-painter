@@ -28,10 +28,12 @@ export function CopyButton({
   code,
   name,
   size = "md",
+  variant = "combined",
 }: {
   code: string;
   name: string;
   size?: "md" | "lg";
+  variant?: "combined" | "split";
 }) {
   const toast = useToast();
   const { markCopied } = useSchemeCounters(code);
@@ -53,6 +55,33 @@ export function CopyButton({
   };
 
   const lg = size === "lg";
+
+  // Card layout: code shown in its own box, separate gold Copy button (like the reference design)
+  if (variant === "split") {
+    return (
+      <div className="relative z-10 flex gap-2">
+        <code
+          className="flex min-w-0 flex-1 select-all items-center rounded-sm border border-rivet bg-void px-3 py-2 font-mono text-sm font-semibold tracking-wider"
+          aria-label={`Scheme code ${code}`}
+        >
+          {code}
+        </code>
+        <button
+          type="button"
+          data-copy
+          onClick={onClick}
+          aria-label={`Copy scheme code ${code} for ${name}`}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-sm px-4 py-2 text-sm font-bold transition-colors ${
+            done ? "bg-toxic text-void" : "bg-gold text-void hover:bg-gold-bright"
+          }`}
+        >
+          {done ? "Copied!" : "Copy"}
+          {!done && <span className="kbd hidden !opacity-50 xl:inline-grid" aria-hidden>C</span>}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"

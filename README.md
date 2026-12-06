@@ -11,7 +11,7 @@ RTS-style hotkeys, and full credit to every creator.
 - **Archive**: every scheme from [DoW4 Painter](https://dow4painter.com), imported with permission. Original creator, sharer and badges (★ Creator / ↗ Shared find / ⚑ Bounty winner) are kept, plus a link back to the original post.
 - **Instant fuzzy search** and stacked filters: faction, color, style, credit type, painter mode and lore. Filters are saved in the URL.
 - **RTS controls**: `/` search · `1–9` factions · `0` clear · `C` copy the hovered card · `R` random · `A` My Army · `S` submit · `?` help
-- **Unit cards** with selection brackets, a popularity "health bar" and screenshots
+- **Screenshot-first cards**: badge, shot count, painter credit, color tags, code + Copy, upvotes and copies
 - **My Army**: save schemes and copy all their codes as one list (no account needed)
 - Painter profiles and leaderboard, request board, 4-step submission form
 - **Visit counter**: unique visitors, views, copies, top pages, a `/stats` page and an embeddable SVG badge
@@ -33,6 +33,18 @@ npm run dev                   # http://localhost:3000
 Without an import the site runs on demo data. Re-run `npm run import` whenever you want fresh schemes;
 already-downloaded pages are cached in `.cache/` (use `--fresh` to refetch). If a page parses badly, check
 `data/imported/report.json`.
+
+## Community screenshots
+Players can **paste** (Ctrl+V), drag or browse in-game screenshots, both when submitting a new scheme and on
+any existing scheme page ("Post your screenshots"). Images are resized to WebP in the browser, uploaded
+one at a time, and go into a **moderation queue** at `/admin`. Approved items appear within about 5 minutes.
+
+Setup on Vercel:
+1. **Storage → Blob** → create a store and connect it (sets `BLOB_READ_WRITE_TOKEN`)
+2. **Upstash for Redis** (same one as the visit counter) stores the queue
+3. Set `ADMIN_KEY` to a long random string, then log in at `/admin`
+
+In local dev, uploads go to `public/uploads` and the queue is kept in memory; `/admin` is open without a key.
 
 ## Visit counter
 1. Vercel → your project → **Storage** → **Upstash for Redis** (free) → connect. The env vars are filled in automatically.

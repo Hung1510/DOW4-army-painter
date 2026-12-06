@@ -1,45 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { SchemePreview } from "@/components/SchemePreview";
-import { CODE_RE, FACTIONS } from "@/lib/constants";
-
-type FactionSlug = string;
+import { useState } from "react";
+import { ShotUploader, readyUrls, stillUploading, type Shot } from "@/components/ShotUploader";
+import { CODE_RE, COLOR_HEX, FACTIONS } from "@/lib/constants";
 
 type Form = {
   name: string;
-  faction: FactionSlug | "";
+  faction: string;
   subfaction: string;
-  painter: string;
   code: string;
   mode: "basic" | "advanced";
   lore: "canon" | "custom";
-  palette: [string, string, string, string];
   colors: string[];
   styles: string[];
   description: string;
+  made: "self" | "found";
+  painter: string;
+  creator: string;
 };
 
-const STEPS = ["Details", "Code & colors", "Screenshot", "Review"] as const;
-const MAX_MB = 5;
-
+const STEPS = ["Screenshots", "Scheme", "Tags", "Review"] as const;
 const empty: Form = {
-  name: "", faction: "", subfaction: "", painter: "", code: "",
-  mode: "basic", lore: "custom", palette: ["#2f62b8", "#d9a93a", "#ece6d6", "#c4231c"],
-  colors: [], styles: [], description: "",
+  name: "", faction: "", subfaction: "", code: "", mode: "basic", lore: "custom",
+  colors: [], styles: [], description: "", made: "self", painter: "", creator: "",
 };
 
 export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[]; styles: string[] }) {
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Form>(empty);
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [shots, setShots] = useState<Shot[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "ok" | "error">("idle");
-  const [serverMsg, setServerMsg] = useState("");
-
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const [msg, setMsg] = useState("");
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const toggle = (k: "colors" | "styles", v: string) =>
@@ -48,14 +41,17 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
   const validate = (s: number) => {
     const e: Record<string, string> = {};
     if (s === 0) {
-      if (f.name.trim().length < 3) e.name = "Name needs at least 3 characters.";
-      if (!f.faction) e.faction = "Pick a faction.";
-      if (f.painter.trim().length < 2) e.painter = "Tell us who painted it.";
+      if (!readyUrls(shots).length) e.shots = "Add at least one in-game screenshot — it's what people browse by.";
+      else if (stillUploading(shots)) e.shots = "Wait for uploads to finish.";
     }
     if (s === 1) {
+      if (f.name.trim().length < 3) e.name = "Name needs at least 3 characters.";
+      if (!f.faction) e.faction = "Pick a faction.";
       if (!CODE_RE.test(f.code.trim())) e.code = "Codes are exactly 6 characters: letters, numbers, - or _.";
-      if (f.colors.length === 0) e.colors = "Tag at least one main color so people can find it.";
+      if (f.painter.trim().length < 2) e.painter = "Your painter name (shown as credit).";
+      if (f.made === "found" && f.creator.trim().length < 2) e.creator = "Who originally made it? Credit them.";
     }
+    if (s === 2 && f.colors.length === 0) e.colors = "Tag at least one main color so people can find it.";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -63,242 +59,206 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
   const next = () => validate(step) && setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
 
-  const onFile = (fl: File | undefined) => {
-    setErrors((e) => ({ ...e, file: "" }));
-    if (!fl) return;
-    if (!/^image\/(png|jpe?g|webp|avif)$/.test(fl.type)) return setErrors((e) => ({ ...e, file: "Use PNG, JPG, WebP or AVIF." }));
-    if (fl.size > MAX_MB * 1024 * 1024) return setErrors((e) => ({ ...e, file: `Max ${MAX_MB} MB.` }));
-    setFile(fl);
-    setPreview(URL.createObjectURL(fl));
-  };
-
   const submit = async () => {
-    if (!validate(0) || !validate(1)) return;
+    for (let s = 0; s < 3; s++) if (!validate(s)) return setStep(s);
     setStatus("sending");
     try {
-      const body = new FormData();
-      body.set("payload", JSON.stringify({ ...f, code: f.code.trim() }));
-      if (file) body.set("image", file);
-      const res = await fetch("/api/schemes", { method: "POST", body });
+      const res = await fetch("/api/schemes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...f, code: f.code.trim(), images: readyUrls(shots) }),
+      });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Submission failed");
       setStatus("ok");
-      setServerMsg(json.message);
+      setMsg(json.message);
     } catch (err) {
       setStatus("error");
-      setServerMsg(err instanceof Error ? err.message : "Something went wrong");
+      setMsg(err instanceof Error ? err.message : "Something went wrong");
     }
   };
 
   if (status === "ok") {
     return (
-      <div role="status" className="plate-cut border border-toxic/50 bg-hull p-10 text-center">
+      <div role="status" className="hud plate-cut p-10 text-center">
         <p className="text-5xl text-toxic" aria-hidden>✔</p>
-        <h2 className="mt-4 font-display text-3xl uppercase tracking-wide">Scheme submitted</h2>
-        <p className="mx-auto mt-2 max-w-md text-ash">{serverMsg}</p>
+        <h2 className="mt-4 font-display text-3xl uppercase tracking-wide">Scheme deployed to review</h2>
+        <p className="mx-auto mt-2 max-w-md text-ash">{msg}</p>
         <div className="mt-6 flex justify-center gap-3">
-          <button onClick={() => { setF(empty); setFile(null); setPreview(null); setStep(0); setStatus("idle"); }}
-            className="border border-rivet px-5 py-2.5 hover:border-ash">Submit another</button>
+          <button
+            onClick={() => { setF(empty); setShots([]); setStep(0); setStatus("idle"); }}
+            className="border border-rivet px-5 py-2.5 hover:border-ash"
+          >
+            Submit another
+          </button>
           <Link href="/schemes" className="bg-gold px-5 py-2.5 font-semibold text-void hover:bg-gold-bright">Browse schemes</Link>
         </div>
       </div>
     );
   }
 
-  const fieldCls = (k: string) =>
+  const field = (k: string) =>
     `w-full border bg-plate px-3 py-2.5 focus:outline-none ${errors[k] ? "border-blood" : "border-rivet focus:border-gold"}`;
-  const Err = ({ k }: { k: string }) =>
-    errors[k] ? <p id={`${k}-err`} className="mt-1 text-sm text-blood">{errors[k]}</p> : null;
+  const err = (k: string) => (errors[k] ? <p id={`${k}-err`} className="mt-1 text-sm text-blood">{errors[k]}</p> : null);
+  const aria = (k: string) => ({ "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `${k}-err` : undefined });
+  const chip = (on: boolean) =>
+    `border px-2.5 py-1 text-xs ${on ? "border-gold bg-gold text-void" : "border-rivet text-ash hover:text-parchment"}`;
+  const cover = shots.find((s) => s.status !== "error");
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
+    <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
       <div>
-        {/* Stepper */}
         <ol className="mb-8 grid grid-cols-4 gap-2" aria-label="Progress">
           {STEPS.map((s, i) => (
             <li key={s} aria-current={i === step ? "step" : undefined}>
-              <div className={`h-1 ${i <= step ? "bg-gold" : "bg-rivet"}`} />
-              <p className={`mt-2 font-display text-xs uppercase tracking-widest ${i === step ? "text-gold-bright" : "text-ash"}`}>
-                <span className="hidden sm:inline">{i + 1}. </span>{s}
-              </p>
+              <button type="button" disabled={i > step} onClick={() => setStep(i)} className="w-full text-left disabled:cursor-default">
+                <div className={`h-1 ${i <= step ? "bg-gold" : "bg-rivet"}`} />
+                <p className={`mt-2 font-display text-xs uppercase tracking-widest ${i === step ? "text-gold-bright" : "text-ash"}`}>
+                  <span className="hidden sm:inline">{i + 1}. </span>{s}
+                </p>
+              </button>
             </li>
           ))}
         </ol>
 
-        <div className="plate-cut border border-rivet bg-hull p-6 sm:p-8">
+        <div className="hud plate-cut p-6 sm:p-8">
           {step === 0 && (
+            <section aria-labelledby="s0">
+              <h2 id="s0" className="font-display text-2xl uppercase tracking-wide">In-game screenshots</h2>
+              <p className="mb-5 mt-1 text-sm text-ash">
+                Take a screenshot in Dawn of War 4 (<span className="kbd">Win</span>+<span className="kbd">Shift</span>+<span className="kbd">S</span> or Steam&apos;s
+                <span className="kbd ml-1">F12</span>) and paste it right here. Show the army in battle, close-ups of details, vehicles — up to 10.
+              </p>
+              <ShotUploader shots={shots} onChange={setShots} />
+              {err("shots")}
+            </section>
+          )}
+
+          {step === 1 && (
             <fieldset className="grid gap-5 sm:grid-cols-2">
-              <legend className="mb-4 font-display text-2xl uppercase tracking-wide">Scheme details</legend>
+              <legend className="mb-4 font-display text-2xl uppercase tracking-wide">The scheme</legend>
+              <label className="sm:col-span-2">
+                <span className="mb-1 block text-sm">Scheme code * <span className="text-ash">(Army Painter › Create Scheme Code › Copy)</span></span>
+                <input value={f.code} onChange={(e) => set("code", e.target.value.replace(/\s/g, ""))} maxLength={6}
+                  {...aria("code")} placeholder="Ab3-x9" className={`${field("code")} font-mono text-2xl tracking-[0.3em]`} />
+                {err("code")}
+              </label>
               <label className="sm:col-span-2">
                 <span className="mb-1 block text-sm">Scheme name *</span>
-                <input value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={60}
-                  aria-invalid={!!errors.name} aria-describedby={errors.name ? "name-err" : undefined}
-                  placeholder="e.g. Crimson Fists — 4th Company" className={fieldCls("name")} />
-                <Err k="name" />
+                <input value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={60} {...aria("name")}
+                  placeholder="e.g. Onyx Legio" className={field("name")} />
+                {err("name")}
               </label>
               <label>
                 <span className="mb-1 block text-sm">Faction *</span>
-                <select value={f.faction} onChange={(e) => set("faction", e.target.value as FactionSlug)}
-                  aria-invalid={!!errors.faction} aria-describedby={errors.faction ? "faction-err" : undefined}
-                  className={fieldCls("faction")}>
+                <select value={f.faction} onChange={(e) => set("faction", e.target.value)} {...aria("faction")} className={field("faction")}>
                   <option value="">Select…</option>
                   {Object.entries(FACTIONS).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}
                 </select>
-                <Err k="faction" />
+                {err("faction")}
               </label>
               <label>
                 <span className="mb-1 block text-sm">Chapter / clan / dynasty</span>
                 <input value={f.subfaction} onChange={(e) => set("subfaction", e.target.value)} maxLength={40}
-                  placeholder="e.g. Crimson Fists" className={fieldCls("subfaction")} />
+                  placeholder="e.g. Salamanders" className={field("subfaction")} />
               </label>
+
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-1 block text-sm">Who made it?</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {([["self", "★ I made it", "Credited as Creator"], ["found", "↗ I found it", "Shared find — credit the creator"]] as const).map(([v, t, d]) => (
+                    <label key={v} className={`cursor-pointer border px-3 py-2.5 text-sm ${f.made === v ? "border-gold bg-gold/10 text-gold-bright" : "border-rivet"}`}>
+                      <input type="radio" name="made" className="sr-only" checked={f.made === v} onChange={() => set("made", v)} />
+                      <strong className="block">{t}</strong>
+                      <span className="text-xs text-ash">{d}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <label>
-                <span className="mb-1 block text-sm">Painter name *</span>
-                <input value={f.painter} onChange={(e) => set("painter", e.target.value)} maxLength={40}
-                  aria-invalid={!!errors.painter} aria-describedby={errors.painter ? "painter-err" : undefined}
-                  className={fieldCls("painter")} />
-                <Err k="painter" />
+                <span className="mb-1 block text-sm">Your painter name *</span>
+                <input value={f.painter} onChange={(e) => set("painter", e.target.value)} maxLength={40} {...aria("painter")} className={field("painter")} />
+                {err("painter")}
               </label>
-              <fieldset>
-                <legend className="mb-1 block text-sm">Lore</legend>
-                <div className="flex gap-2">
-                  {(["canon", "custom"] as const).map((l) => (
-                    <label key={l} className={`flex-1 cursor-pointer border px-3 py-2.5 text-center text-sm ${f.lore === l ? "border-gold bg-gold/10 text-gold-bright" : "border-rivet"}`}>
-                      <input type="radio" name="lore" className="sr-only" checked={f.lore === l} onChange={() => set("lore", l)} />
-                      {l === "canon" ? "Canon" : "Homebrew"}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <label className="sm:col-span-2">
-                <span className="mb-1 block text-sm">Short description</span>
-                <textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={3} maxLength={280}
-                  className={fieldCls("description")} />
-                <span className="text-xs text-ash">{f.description.length}/280</span>
-              </label>
-            </fieldset>
-          )}
+              {f.made === "found" ? (
+                <label>
+                  <span className="mb-1 block text-sm">Original creator *</span>
+                  <input value={f.creator} onChange={(e) => set("creator", e.target.value)} maxLength={60} {...aria("creator")}
+                    placeholder="e.g. Name (DoW4 Discord)" className={field("creator")} />
+                  {err("creator")}
+                </label>
+              ) : <div className="hidden sm:block" />}
 
-          {step === 1 && (
-            <fieldset className="space-y-6">
-              <legend className="mb-4 font-display text-2xl uppercase tracking-wide">Code &amp; colors</legend>
-              <label className="block">
-                <span className="mb-1 block text-sm">Scheme code * <span className="text-ash">(Army Painter › Create Scheme Code › Copy)</span></span>
-                <input value={f.code} onChange={(e) => set("code", e.target.value.replace(/\s/g, ""))} maxLength={6}
-                  aria-invalid={!!errors.code} aria-describedby={errors.code ? "code-err" : undefined}
-                  placeholder="Ab3-x9" className={`${fieldCls("code")} font-mono text-2xl tracking-[0.3em]`} />
-                <Err k="code" />
-              </label>
-
-              <fieldset>
-                <legend className="mb-2 text-sm">Painter mode</legend>
-                <div className="flex gap-2">
-                  {(["basic", "advanced"] as const).map((m) => (
-                    <label key={m} className={`flex-1 cursor-pointer border px-3 py-2.5 text-sm ${f.mode === m ? "border-gold bg-gold/10 text-gold-bright" : "border-rivet"}`}>
-                      <input type="radio" name="mode" className="sr-only" checked={f.mode === m} onChange={() => set("mode", m)} />
-                      <strong className="block">{m === "basic" ? "Basic" : "Advanced"}</strong>
-                      <span className="text-xs text-ash">{m === "basic" ? "Whole army, shared slots" : "Per unit / per part"}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset>
-                <legend className="mb-2 text-sm">Preview palette <span className="text-ash">(used for the card thumbnail)</span></legend>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {["Primary", "Secondary", "Trim", "Glow"].map((l, i) => (
-                    <label key={l} className="flex items-center gap-2 border border-rivet bg-plate p-2 text-sm">
-                      <input type="color" value={f.palette[i]} aria-label={`${l} color`}
-                        onChange={(e) => { const p = [...f.palette] as Form["palette"]; p[i] = e.target.value; set("palette", p); }}
-                        className="size-8 cursor-pointer border-0 bg-transparent" />
-                      {l}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset>
-                <legend className="mb-2 text-sm">Main colors *</legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {COLORS.map((c) => (
-                    <button key={c} type="button" aria-pressed={f.colors.includes(c)} onClick={() => toggle("colors", c)}
-                      className={`border px-2.5 py-1 text-xs ${f.colors.includes(c) ? "border-gold bg-gold text-void" : "border-rivet text-ash hover:text-parchment"}`}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-                <Err k="colors" />
-              </fieldset>
-              <fieldset>
-                <legend className="mb-2 text-sm">Style tags</legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {STYLES.map((c) => (
-                    <button key={c} type="button" aria-pressed={f.styles.includes(c)} onClick={() => toggle("styles", c)}
-                      className={`border px-2.5 py-1 text-xs ${f.styles.includes(c) ? "border-gold bg-gold text-void" : "border-rivet text-ash hover:text-parchment"}`}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
+              {([["mode", "Painter mode", [["basic", "Basic", "Whole army"], ["advanced", "Advanced", "Per unit"]]], ["lore", "Lore", [["canon", "Canon", "Official colors"], ["custom", "Custom", "Homebrew"]]]] as const).map(([k, l, opts]) => (
+                <fieldset key={k}>
+                  <legend className="mb-1 block text-sm">{l}</legend>
+                  <div className="flex gap-2">
+                    {opts.map(([v, t, d]) => (
+                      <label key={v} className={`flex-1 cursor-pointer border px-3 py-2 text-sm ${f[k] === v ? "border-gold bg-gold/10 text-gold-bright" : "border-rivet"}`}>
+                        <input type="radio" name={k} className="sr-only" checked={f[k] === v} onChange={() => set(k, v as never)} />
+                        <strong className="block">{t}</strong>
+                        <span className="text-xs text-ash">{d}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
             </fieldset>
           )}
 
           {step === 2 && (
-            <fieldset>
-              <legend className="mb-2 font-display text-2xl uppercase tracking-wide">Screenshot <span className="text-base text-ash">(optional)</span></legend>
-              <p className="mb-5 text-sm text-ash">Schemes with an in-game screenshot get copied far more. PNG/JPG/WebP, max {MAX_MB} MB.</p>
-              <label
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}
-                className={`flex min-h-56 cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed p-6 text-center ${errors.file ? "border-blood" : "border-rivet hover:border-gold"}`}
-              >
-                {preview ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={preview} alt="Screenshot preview" className="max-h-64 object-contain" />
-                ) : (
-                  <>
-                    <span className="text-4xl text-ash" aria-hidden>⬆</span>
-                    <span className="font-display uppercase tracking-widest">Drop image or click to upload</span>
-                  </>
-                )}
-                <input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only"
-                  onChange={(e) => onFile(e.target.files?.[0])} />
+            <fieldset className="space-y-6">
+              <legend className="mb-4 font-display text-2xl uppercase tracking-wide">Tags</legend>
+              <fieldset>
+                <legend className="mb-2 text-sm">Main colors *</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {COLORS.map((c) => (
+                    <button key={c} type="button" aria-pressed={f.colors.includes(c)} onClick={() => toggle("colors", c)} className={`${chip(f.colors.includes(c))} inline-flex items-center gap-1.5`}>
+                      <span className="size-2.5 rounded-full border border-white/20" style={{ background: COLOR_HEX[c] }} aria-hidden />
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                {err("colors")}
+              </fieldset>
+              <fieldset>
+                <legend className="mb-2 text-sm">Style</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {STYLES.map((c) => (
+                    <button key={c} type="button" aria-pressed={f.styles.includes(c)} onClick={() => toggle("styles", c)} className={chip(f.styles.includes(c))}>{c}</button>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="block">
+                <span className="mb-1 block text-sm">Notes</span>
+                <textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={3} maxLength={280}
+                  placeholder="Lore, inspiration, which units look best…" className={field("description")} />
+                <span className="text-xs text-ash">{f.description.length}/280</span>
               </label>
-              <Err k="file" />
-              {file && (
-                <button type="button" onClick={() => { setFile(null); setPreview(null); }} className="mt-3 text-sm text-blood hover:underline">
-                  Remove image
-                </button>
-              )}
             </fieldset>
           )}
 
           {step === 3 && (
             <div>
               <h2 className="mb-5 font-display text-2xl uppercase tracking-wide">Review &amp; submit</h2>
-              <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
+              <dl className="grid grid-cols-[130px_1fr] gap-y-3 text-sm">
                 <dt className="text-ash">Name</dt><dd>{f.name}</dd>
-                <dt className="text-ash">Faction</dt><dd>{f.faction && FACTIONS[f.faction].name}{f.subfaction && ` › ${f.subfaction}`}</dd>
-                <dt className="text-ash">Painter</dt><dd>{f.painter}</dd>
                 <dt className="text-ash">Code</dt><dd className="font-mono text-gold-bright">{f.code}</dd>
+                <dt className="text-ash">Faction</dt><dd>{f.faction && FACTIONS[f.faction].name}{f.subfaction && ` › ${f.subfaction}`}</dd>
+                <dt className="text-ash">Credit</dt><dd>{f.made === "self" ? `★ Creator — ${f.painter}` : `↗ Shared find — made by ${f.creator}, shared by ${f.painter}`}</dd>
                 <dt className="text-ash">Mode / lore</dt><dd className="capitalize">{f.mode} · {f.lore}</dd>
                 <dt className="text-ash">Colors</dt><dd>{f.colors.join(", ")}</dd>
-                <dt className="text-ash">Styles</dt><dd>{f.styles.join(", ") || "—"}</dd>
-                <dt className="text-ash">Screenshot</dt><dd>{file ? file.name : "None"}</dd>
+                <dt className="text-ash">Screenshots</dt><dd>{readyUrls(shots).length}</dd>
               </dl>
-              {status === "error" && (
-                <p role="alert" className="mt-5 border border-blood/60 bg-blood/10 p-3 text-sm">✖ {serverMsg}. Please check and try again.</p>
-              )}
+              <p className="mt-5 text-xs text-ash">Submissions are reviewed by a moderator before going live — usually within a day.</p>
+              {status === "error" && <p role="alert" className="mt-4 border border-blood/60 bg-blood/10 p-3 text-sm">✖ {msg}</p>}
             </div>
           )}
 
           <div className="mt-8 flex items-center justify-between border-t border-rivet pt-6">
-            <button type="button" onClick={back} disabled={step === 0}
-              className="px-4 py-2.5 text-ash hover:text-parchment disabled:invisible">← Back</button>
+            <button type="button" onClick={back} disabled={step === 0} className="px-4 py-2.5 text-ash hover:text-parchment disabled:invisible">← Back</button>
             {step < STEPS.length - 1 ? (
-              <button type="button" onClick={next}
-                className="bg-gold px-6 py-2.5 font-display uppercase tracking-widest text-void hover:bg-gold-bright">
-                Continue →
-              </button>
+              <button type="button" onClick={next} className="bg-gold px-6 py-2.5 font-display uppercase tracking-widest text-void hover:bg-gold-bright">Continue →</button>
             ) : (
               <button type="button" onClick={submit} disabled={status === "sending"}
                 className="bg-gold px-6 py-2.5 font-display uppercase tracking-widest text-void hover:bg-gold-bright disabled:opacity-60">
@@ -309,20 +269,30 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
         </div>
       </div>
 
-      {/* Live card preview */}
-      <aside aria-label="Live preview" className="lg:sticky lg:top-24 lg:self-start">
-        <p className="mb-3 font-display text-xs uppercase tracking-[0.2em] text-gold">Live preview</p>
-        <div className="plate-cut overflow-hidden border border-rivet bg-hull">
-          {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="" className="aspect-[4/3] w-full object-cover" />
-          ) : (
-            <SchemePreview palette={f.palette} code={f.code || "preview"} className="aspect-[4/3] w-full" />
-          )}
-          <div className="p-4">
-            <p className="font-display text-lg uppercase">{f.name || "Your scheme name"}</p>
-            <p className="text-sm text-ash">{f.faction ? FACTIONS[f.faction].name : "Faction"} · by {f.painter || "you"}</p>
-            <p className="mt-3 inline-block border border-gold/60 px-3 py-1 font-mono text-gold-bright">{f.code || "······"}</p>
+      {/* Live preview, same layout as the archive cards */}
+      <aside aria-label="Card preview" className="lg:sticky lg:top-24 lg:self-start">
+        <p className="mb-3 font-display text-xs uppercase tracking-[0.2em] text-gold">Card preview</p>
+        <div className="overflow-hidden border border-rivet bg-hull">
+          <div className="relative aspect-[4/3] bg-void">
+            {cover ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={cover.preview} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <div className="grid h-full place-items-center text-sm text-ash">Your cover screenshot</div>
+            )}
+            <span className="absolute left-2 top-2 bg-void/85 px-2 py-0.5 text-xs font-semibold text-gold-bright">
+              {f.made === "self" ? "★ Creator" : "↗ Shared find"}
+            </span>
+            {shots.length > 0 && (
+              <span className="absolute right-2 top-2 bg-void/85 px-2 py-0.5 text-xs font-semibold">{shots.length} shot{shots.length > 1 ? "s" : ""}</span>
+            )}
+          </div>
+          <div className="space-y-2 p-4">
+            <p className="font-display text-lg uppercase">{f.name || "Scheme name"}</p>
+            <p className="text-sm text-ash">{f.faction ? FACTIONS[f.faction].name : "Faction"} · {f.lore === "canon" ? (f.subfaction || "Canon") : "Custom"}</p>
+            <p className="text-sm text-ash">by <span className="text-parchment">{f.painter || "you"}</span></p>
+            <div className="flex gap-1">{f.colors.map((c) => <span key={c} className="size-3 rounded-full border border-white/20" style={{ background: COLOR_HEX[c] }} />)}</div>
+            <p className="inline-block border border-rivet bg-void px-3 py-1.5 font-mono">{f.code || "······"}</p>
           </div>
         </div>
       </aside>

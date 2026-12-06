@@ -6,6 +6,9 @@ import { SchemeBrowser } from "@/components/SchemeBrowser";
 import { FactionGlyph } from "@/components/SchemeCard";
 import { COLORS, FACTIONS, STYLES, factionList, isFaction, schemeHref, schemesByFaction, toCard } from "@/lib/data";
 import { absoluteUrl } from "@/lib/site";
+import { getAllSchemes } from "@/lib/community";
+
+export const revalidate = 300;
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -29,7 +32,7 @@ export default async function FactionPage({ params }: Props) {
   const { slug } = await params;
   if (!isFaction(slug)) notFound();
   const f = FACTIONS[slug];
-  const list = schemesByFaction(slug).sort((a, b) => b.copies - a.copies);
+  const list = (await getAllSchemes()).filter((s) => s.faction === slug).sort((a, b) => b.copies - a.copies);
 
   return (
     <div>

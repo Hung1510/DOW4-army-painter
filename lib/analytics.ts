@@ -1,14 +1,11 @@
 import "server-only";
-import { Redis } from "@upstash/redis";
 import { createHash } from "node:crypto";
+import { K, redis } from "./redis";
 
 // Privacy-friendly visit counter. Stores counts only — visitor IPs are salted + hashed
 // into HyperLogLog sets (approximate unique counts), never saved in plain form.
 // Backend: Upstash Redis (free tier). Without env vars it falls back to in-memory (dev only).
 
-const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-const redis = url && token ? new Redis({ url, token }) : null;
 export const analyticsEnabled = !!redis;
 
 // --- in-memory fallback so `npm run dev` works without setup ---
@@ -21,7 +18,6 @@ const memZ = (k: string, m: string) => {
 };
 
 const day = (d = new Date()) => d.toISOString().slice(0, 10);
-const K = "dow4codex";
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|lighthouse|headless|monitor|curl|wget/i;
 
 export function visitorId(ip: string, ua: string) {
