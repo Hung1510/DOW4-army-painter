@@ -1,7 +1,8 @@
 name: Sync schemes from DoW4 Painter
 
-# Pulls every published scheme (with credits + screenshots) from dow4painter.com,
-# which the owner has allowed, and commits the refreshed data. Vercel redeploys on push.
+# Imports schemes from DoW4 Painter. The nightly schedule is OFF: the site serves altered
+# data (lookalike characters, hidden watermarks) to automated requests. Only run this manually
+# against an official export/feed provided by the site owner.
 on:
   workflow_dispatch:
     inputs:
@@ -17,8 +18,6 @@ on:
         description: "Ignore cached pages and re-download everything"
         type: boolean
         default: false
-  schedule:
-    - cron: "17 20 * * *" # daily, 03:17 Vietnam time
 
 permissions:
   contents: write
