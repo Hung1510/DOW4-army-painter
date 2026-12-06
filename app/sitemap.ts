@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { PAINTERS, SCHEMES, factionList, schemeHref } from "@/lib/data";
+import { PAINTERS, SCHEMES, factionList, schemeHref, subfactionsOf } from "@/lib/data";
 import { absoluteUrl } from "@/lib/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -18,6 +18,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "daily" as const,
       priority: 0.85,
     })),
+    ...factionList().flatMap((f) =>
+      subfactionsOf(f).map((x) => ({
+        url: absoluteUrl(`/factions/${f}/${x.slug}`),
+        lastModified: now,
+        changeFrequency: "weekly" as const,
+        priority: 0.75,
+      })),
+    ),
     ...SCHEMES.map((s) => ({
       url: absoluteUrl(schemeHref(s)),
       lastModified: new Date(s.createdAt),

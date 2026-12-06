@@ -9,7 +9,7 @@ import { Gallery } from "@/components/Gallery";
 import { JsonLd } from "@/components/JsonLd";
 import { BadgeChip, ColorDots, FactionGlyph, NoShot, SchemeCard } from "@/components/SchemeCard";
 import { getSchemeWithShots } from "@/lib/community";
-import { BADGES, SCHEMES, SOURCE, factionOf, getPainter, schemeHref, toCard, type Scheme } from "@/lib/data";
+import { BADGES, SCHEMES, SOURCE, factionOf, getPainter, schemeHref, subHref, toCard, type Scheme } from "@/lib/data";
 import { absoluteUrl, site } from "@/lib/site";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -154,7 +154,10 @@ export default async function SchemePage({ params }: Props) {
             itemListElement: [
               { "@type": "ListItem", position: 1, name: site.name, item: site.url },
               { "@type": "ListItem", position: 2, name: faction.name, item: absoluteUrl(`/factions/${s.faction}`) },
-              { "@type": "ListItem", position: 3, name: s.name, item: url },
+              ...(s.subfaction
+                ? [{ "@type": "ListItem", position: 3, name: s.subfaction, item: absoluteUrl(subHref(s.faction, s.subfaction)) }]
+                : []),
+              { "@type": "ListItem", position: s.subfaction ? 4 : 3, name: s.name, item: url },
             ],
           },
         ]}
@@ -166,6 +169,12 @@ export default async function SchemePage({ params }: Props) {
           <li aria-hidden>/</li>
           <li><Link href={`/factions/${s.faction}`} className="hover:text-parchment">{faction.name}</Link></li>
           <li aria-hidden>/</li>
+          {s.subfaction && (
+            <>
+              <li><Link href={subHref(s.faction, s.subfaction)} className="hover:text-parchment">{s.subfaction}</Link></li>
+              <li aria-hidden>/</li>
+            </>
+          )}
           <li aria-current="page" className="text-parchment">{s.name}</li>
         </ol>
       </nav>

@@ -244,6 +244,7 @@ async function main() {
 
   const results = [];
   const problems = [];
+  let debugSaved = 0;
   let i = 0;
   async function worker() {
     while (i < urls.length) {
@@ -251,6 +252,11 @@ async function main() {
       try {
         const html = await get(url);
         if (!html) continue;
+        if (debugSaved < 3) {
+          debugSaved++;
+          await mkdir(".cache/debug-samples", { recursive: true });
+          await writeFile(`.cache/debug-samples/${debugSaved}.html`, html);
+        }
         const s = parseScheme(html, url);
         const missing = ["code", "name", "faction", "createdAt"].filter((k) => !s[k]);
         if (!s.credit.painterSlug && !s.credit.creatorName) missing.push("credit");

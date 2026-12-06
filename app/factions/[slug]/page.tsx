@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { JsonLd } from "@/components/JsonLd";
 import { SchemeBrowser } from "@/components/SchemeBrowser";
 import { FactionGlyph } from "@/components/SchemeCard";
-import { COLORS, FACTIONS, STYLES, factionList, isFaction, schemeHref, schemesByFaction, toCard } from "@/lib/data";
+import Link from "next/link";
+import { COLORS, FACTIONS, STYLES, factionList, isFaction, schemeHref, schemesByFaction, subfactionsOf, toCard } from "@/lib/data";
 import { absoluteUrl } from "@/lib/site";
 import { getAllSchemes } from "@/lib/community";
 
@@ -68,6 +69,20 @@ export default async function FactionPage({ params }: Props) {
         </div>
       </section>
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+        {subfactionsOf(slug, list).length > 0 && (
+          <nav aria-label={`${f.name} chapters, clans and dynasties`} className="mb-10">
+            <h2 className="font-display text-xs uppercase tracking-[0.25em] text-gold">Browse by {slug === "space-marines" ? "chapter" : slug === "orks" ? "clan" : slug === "necrons" ? "dynasty" : "forge world"}</h2>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {subfactionsOf(slug, list).map((x) => (
+                <li key={x.slug}>
+                  <Link href={`/factions/${slug}/${x.slug}`} className="inline-flex items-center gap-2 border border-rivet px-3 py-1.5 text-sm hover:border-gold hover:text-gold-bright">
+                    {x.name} <span className="text-xs text-ash">{x.count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         <Suspense fallback={null}>
           <SchemeBrowser
             schemes={list.map(toCard)}

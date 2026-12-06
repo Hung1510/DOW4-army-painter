@@ -1,0 +1,70 @@
+name: Sync schemes from DoW4 Painter
+
+# Pulls every published scheme (with credits + screenshots) from dow4painter.com,
+# which the owner has allowed, and commits the refreshed data. Vercel redeploys on push.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Test run: only import N schemes and don't commit (blank = full import)"
+        required: false
+        default: ""
+      fresh:
+        description: "Ignore cached pages and re-download everything"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 20 * * *" # daily, 03:17 Vietnam time
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-schemes
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Restore page cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/dow4painter
+          key: dow4painter-html-${{ github.run_id }}
+          restore-keys: dow4painter-html-
+
+      - name: Import schemes
+        run: npm run import -- ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }} ${{ inputs.fresh && '--fresh' || '' }}
+
+      - name: Keep debug output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: import-debug
+          path: |
+            data/imported/report.json
+            data/imported/schemes.json
+            .cache/debug-samples/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Commit refreshed data
+        if: ${{ !inputs.limit }}
+        run: |
+          if git diff --quiet -- data/imported; then echo "No changes"; exit 0; fi
+          git config user.name "Pham Tran Gia Hung"
+          git config user.email "giahung1510200519@gmail.com"
+          git add data/imported
+          git commit -m "chore(data): sync schemes from DoW4 Painter"
+          git push

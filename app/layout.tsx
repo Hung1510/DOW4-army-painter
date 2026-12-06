@@ -15,7 +15,7 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: {
-    default: `Dawn of War 4 Army Painter Codes & Color Schemes | ${site.name}`,
+    default: `Dawn of War 4 Army Painter Codes & Color Schemes with Screenshots | ${site.name}`,
     template: `%s | ${site.name}`,
   },
   description: site.description,
@@ -41,7 +41,13 @@ export const metadata: Metadata = {
     follow: true,
     googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
   },
-  verification: site.googleVerification ? { google: site.googleVerification } : undefined,
+  verification: {
+    ...(site.googleVerification ? { google: site.googleVerification } : {}),
+    // Bing also powers ChatGPT / Copilot search results
+    ...(process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION
+      ? { other: { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION } }
+      : {}),
+  },
   category: "games",
 };
 

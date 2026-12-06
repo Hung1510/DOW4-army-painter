@@ -47,7 +47,7 @@ const CANON_STYLES = [
   "Camo", "Winter", "Desert", "Jungle", "Urban", "Monochrome", "Pop culture",
 ];
 
-const slugify = (s: string) =>
+export const slugify = (s: string) =>
   s.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-");
 
 // Palette for the generated preview when there's no screenshot
@@ -221,3 +221,21 @@ export const toCard = (s: Scheme): CardScheme => ({
   ...byline(s),
   painterSlug: s.credit.painterSlug,
 });
+
+// ---------- chapters / clans / dynasties (long-tail SEO landing pages) ----------
+export type Sub = { slug: string; name: string; count: number };
+// generic labels make thin pages — skip them
+const GENERIC_SUB = /^(homebrew|custom|other|none|misc|n\/a|unknown|-)$/i;
+export function subfactionsOf(faction: string, list: Scheme[] = SCHEMES): Sub[] {
+  const map = new Map<string, Sub>();
+  for (const s of list) {
+    if (s.faction !== faction || !s.subfaction || GENERIC_SUB.test(s.subfaction.trim())) continue;
+    const slug = slugify(s.subfaction);
+    if (!slug) continue;
+    const cur = map.get(slug) ?? { slug, name: s.subfaction, count: 0 };
+    cur.count++;
+    map.set(slug, cur);
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+export const subHref = (faction: string, sub: string) => `/factions/${faction}/${slugify(sub)}`;
