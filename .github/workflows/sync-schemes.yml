@@ -45,7 +45,7 @@ jobs:
           restore-keys: dow4painter-html-
 
       - name: Import schemes
-        run: npm run import -- ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }} ${{ inputs.fresh && '--fresh' || '' }}
+        run: npm run import -- ${{ inputs.limit && format('--limit {0} --debug', inputs.limit) || '' }} ${{ inputs.fresh && '--fresh' || '' }}
 
       - name: Keep debug output
         if: always()

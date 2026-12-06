@@ -35,6 +35,7 @@ const LIMIT = Number(opt("limit", 0)) || Infinity;
 const CONCURRENCY = Number(opt("concurrency", 2));
 const DELAY = Number(opt("delay", 400));
 const FRESH = flag("fresh");
+const DEBUG = flag("debug");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clean = (s = "") => s.replace(/\s+/g, " ").trim();
@@ -245,6 +246,7 @@ async function main() {
   const results = [];
   const problems = [];
   let debugSaved = 0;
+  let debugPrinted = 0;
   let i = 0;
   async function worker() {
     while (i < urls.length) {
@@ -256,6 +258,14 @@ async function main() {
           debugSaved++;
           await mkdir(".cache/debug-samples", { recursive: true });
           await writeFile(`.cache/debug-samples/${debugSaved}.html`, html);
+        }
+        if (DEBUG && debugPrinted < 2) {
+          debugPrinted++;
+          // print the scheme's main markup (scripts/styles stripped) so the parser can be checked in CI logs
+          const $d = cheerio.load(html);
+          $d("script, style, noscript, svg, header, footer, nav, link, meta").remove();
+          const main = ($d("main").html() || $d("body").html() || "").replace(/\s+/g, " ").replace(/ (srcset|sizes|decoding|loading|width|height)="[^"]*"/g, "");
+          console.log(`\n===== DEBUG ${url} =====\n${main.slice(0, 14000)}\n===== END DEBUG =====`);
         }
         const s = parseScheme(html, url);
         const missing = ["code", "name", "faction", "createdAt"].filter((k) => !s[k]);
