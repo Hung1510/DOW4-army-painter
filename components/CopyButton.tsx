@@ -33,7 +33,7 @@ export function CopyButton({
   code: string;
   name: string;
   size?: "md" | "lg";
-  variant?: "combined" | "split";
+  variant?: "combined" | "split" | "command";
 }) {
   const toast = useToast();
   const { markCopied } = useSchemeCounters(code);
@@ -55,6 +55,27 @@ export function CopyButton({
   };
 
   const lg = size === "lg";
+
+  // Unit-card command button: one full-width action showing the code
+  if (variant === "command") {
+    return (
+      <button
+        type="button"
+        data-copy
+        onClick={onClick}
+        aria-label={`Copy scheme code ${code} for ${name}`}
+        className={`plate-cut relative z-10 flex w-full items-center justify-between gap-3 px-3 py-2.5 transition-colors ${
+          done ? "bg-toxic text-void" : "bg-gold/10 text-gold-bright ring-1 ring-inset ring-gold/50 hover:bg-gold hover:text-void"
+        }`}
+      >
+        <span className="font-mono text-base font-semibold tracking-[0.2em]">{code}</span>
+        <span className="flex items-center gap-1.5 font-display text-xs uppercase tracking-[0.25em]">
+          {done ? "Copied ✔" : "Copy code"}
+          {!done && <span className="kbd hidden xl:inline-grid" aria-hidden>C</span>}
+        </span>
+      </button>
+    );
+  }
 
   // Card layout: code shown in its own box, separate gold Copy button (like the reference design)
   if (variant === "split") {
