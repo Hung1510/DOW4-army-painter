@@ -36,6 +36,7 @@ const CONCURRENCY = Number(opt("concurrency", 2));
 const DELAY = Number(opt("delay", 400));
 const FRESH = flag("fresh");
 const DEBUG = flag("debug");
+const ONLY = opt("only", "").split(",").map((u) => u.trim()).filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clean = (s = "") => s.replace(/\s+/g, " ").trim();
@@ -270,7 +271,7 @@ export function parseScheme(html, url) {
 // ---------- 3. run ----------
 async function main() {
   console.log("› Reading sitemap…");
-  const urls = (await schemeUrls()).slice(0, LIMIT);
+  const urls = ONLY.length ? ONLY : (await schemeUrls()).slice(0, LIMIT);
   console.log(`› ${urls.length} scheme pages`);
 
   const results = [];
@@ -295,6 +296,11 @@ async function main() {
           console.log(`\nCREDIT ${url} :: ${credit}`);
         }
         const s = parseScheme(html, url);
+        if (DEBUG && !s.images.length) {
+          const $d = cheerio.load(html);
+          const media = ($d(".dow4-media").first().html() || $d(".dow4-single").first().html() || "").replace(/\s+/g, " ").slice(0, 2500);
+          console.log(`\nNOIMG ${url} :: len=${html.length} :: ${media}`);
+        }
         const missing = ["code", "name", "faction", "createdAt"].filter((k) => !s[k]);
         if (!s.credit.painterSlug && !s.credit.creatorName) missing.push("credit");
         if (missing.length) problems.push({ url, missing });
