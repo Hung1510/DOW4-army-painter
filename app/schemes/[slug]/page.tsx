@@ -4,10 +4,11 @@ import { notFound } from "next/navigation";
 import { AddShots } from "@/components/AddShots";
 import { ArmyButton } from "@/components/ArmyButton";
 import { CopyButton } from "@/components/CopyButton";
-import { ShareRow, Stats } from "@/components/DetailActions";
+import { ShareRow } from "@/components/DetailActions";
 import { Gallery } from "@/components/Gallery";
 import { JsonLd } from "@/components/JsonLd";
-import { BadgeChip, ColorDots, FactionGlyph, NoShot, SchemeCard } from "@/components/SchemeCard";
+import { Avatar, BadgeChip, FactionGlyph, NoShot, SchemeCard } from "@/components/SchemeCard";
+import { UpvoteButton } from "@/components/UpvoteButton";
 import { getSchemeWithShots } from "@/lib/community";
 import { BADGES, SCHEMES, SOURCE, factionOf, getPainter, schemeHref, subHref, toCard, type Scheme } from "@/lib/data";
 import { absoluteUrl, site } from "@/lib/site";
@@ -179,9 +180,28 @@ export default async function SchemePage({ params }: Props) {
         </ol>
       </nav>
 
-      <div className="mt-6 grid gap-10 lg:grid-cols-[1.35fr_1fr]">
-        <div className="self-start">
-          <div className="plate-cut overflow-hidden border border-rivet bg-hull">
+      <div className="mt-6 grid gap-x-10 gap-y-8 lg:grid-cols-[1.35fr_1fr] lg:grid-rows-[auto_1fr]">
+        {/* ===== Visual: framed like the unit cards ===== */}
+        <div className="order-1 self-start lg:order-none lg:col-start-1 lg:row-start-1">
+          <div className="plate-cut relative bg-hull ring-1 ring-rivet">
+            <span aria-hidden className="absolute inset-y-0 left-0 z-20 w-1" style={{ background: faction.accent }} />
+            <div className="flex items-center justify-between gap-3 border-b border-rivet px-4 py-2 font-mono text-[11px] uppercase tracking-[0.18em]">
+              <span className="flex min-w-0 items-center gap-2 text-parchment/85">
+                <span style={{ color: faction.accent }}>
+                  <FactionGlyph slug={s.faction} className="size-3.5" />
+                </span>
+                <span className="truncate">
+                  {faction.name}
+                  {s.subfaction && (
+                    <>
+                      {" "}
+                      <span className="text-gold">//</span> {s.subfaction}
+                    </>
+                  )}
+                </span>
+              </span>
+              <span className="shrink-0 text-ash">◫ {s.images.length} {s.images.length === 1 ? "shot" : "shots"}</span>
+            </div>
             {s.images.length ? (
               <Gallery images={s.images} name={s.name} />
             ) : (
@@ -189,55 +209,99 @@ export default async function SchemePage({ params }: Props) {
                 <NoShot scheme={s} />
               </div>
             )}
+            <div className="flex h-2.5 gap-px border-t border-rivet bg-steel" role="img" aria-label={`Colors: ${s.colors.join(", ")}`}>
+              {(s.palette.length ? s.palette : ["#2a2e35"]).map((c, i) => (
+                <span key={i} className="flex-1" style={{ background: c, boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.14)" }} />
+              ))}
+            </div>
           </div>
-          <ColorDots colors={s.colors} palette={s.palette} className="mt-3" />
-          <div className="mt-6">
-            <AddShots slug={s.slug} name={s.name} empty={!s.images.length} />
-          </div>
+          {s.colors.length > 0 && (
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-widest text-ash" aria-label="Main colors">
+              {s.colors.map((c, i) => (
+                <li key={c}>
+                  <Link href={`/match?c=${(s.palette[i] ?? "").replace("#", "")}`} className="inline-flex items-center gap-1.5 hover:text-gold-bright" title={`Find schemes with ${c}`}>
+                    <span className="size-2.5 ring-1 ring-white/25" style={{ background: s.palette[i] ?? "#555" }} aria-hidden />
+                    {c}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        <div className="flex flex-col gap-5">
+        {/* mobile: after the dossier · desktop: under the gallery */}
+        <div className="order-3 self-start lg:order-none lg:col-start-1 lg:row-start-2">
+          <AddShots slug={s.slug} name={s.name} empty={!s.images.length} />
+        </div>
+
+        {/* ===== Dossier ===== */}
+        <div className="order-2 flex flex-col gap-5 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <div>
-            <span
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 font-display text-xs uppercase tracking-widest text-void"
-              style={{ background: faction.accent }}
-            >
-              <FactionGlyph slug={s.faction} className="size-3.5" />
-              {faction.name}
-              {s.subfaction && ` › ${s.subfaction}`}
-            </span>
-            <h1 className="mt-3 font-display text-4xl uppercase leading-tight tracking-wide sm:text-5xl">{s.name}</h1>
-            <p className="mt-2 text-ash">
-              {maker && <>made by <span className="text-parchment">{maker}</span> · </>}
-              Added {new Date(s.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+            <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">Scheme file · {s.code}</p>
+            <h1 className="mt-2 font-display text-4xl uppercase leading-none tracking-wide sm:text-5xl">{s.name}</h1>
+            <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ash">
+              {s.credit.badge && (
+                <span style={{ color: BADGES[s.credit.badge].tone }}>
+                  {BADGES[s.credit.badge].icon} {BADGES[s.credit.badge].label}
+                </span>
+              )}
+              {maker && (
+                <>
+                  <span aria-hidden>—</span>
+                  <Avatar
+                    name={maker}
+                    src={s.credit.badge === "shared" ? s.credit.creatorAvatar : s.credit.painterAvatar ?? s.credit.creatorAvatar}
+                    className="size-5 text-[10px]"
+                  />
+                  <span className="text-parchment">{maker}</span>
+                </>
+              )}
             </p>
-            {s.description && <p className="mt-4 text-lg">{s.description}</p>}
+            {s.description && <p className="mt-4 text-lg leading-relaxed">{s.description}</p>}
           </div>
 
           <div>
-            <p className="mb-2 text-xs uppercase tracking-widest text-ash">Scheme code · case-sensitive</p>
-            <CopyButton code={s.code} name={s.name} size="lg" />
+            <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.25em] text-ash">Scheme code · case-sensitive</p>
+            <CopyButton code={s.code} name={s.name} variant="command" size="lg" />
           </div>
 
-          <div className="grid grid-cols-[1fr_auto] gap-3">
-            <Stats code={s.code} upvotes={s.upvotes} copies={s.copies} />
-            <ArmyButton slug={s.slug} name={s.name} large />
+          {/* readout strip */}
+          <div className="hud grid grid-cols-4 divide-x divide-rivet font-mono text-xs">
+            <div className="grid place-items-center p-3">
+              <span className="text-base"><UpvoteButton code={s.code} upvotes={s.upvotes} compact /></span>
+              <span className="mt-0.5 text-[10px] uppercase tracking-widest text-ash">Upvotes</span>
+            </div>
+            <div className="grid place-items-center p-3">
+              <span className="text-base text-parchment">{new Intl.NumberFormat("en").format(s.copies)}</span>
+              <span className="text-[10px] uppercase tracking-widest text-ash">Copies</span>
+            </div>
+            <div className="grid place-items-center p-3">
+              <span className="text-base text-parchment">{s.images.length}</span>
+              <span className="text-[10px] uppercase tracking-widest text-ash">Shots</span>
+            </div>
+            <div className="grid place-items-center p-3">
+              <ArmyButton slug={s.slug} name={s.name} />
+              <span className="mt-0.5 text-[10px] uppercase tracking-widest text-ash">My Army</span>
+            </div>
           </div>
 
-          <Credits s={s} />
-
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-rivet py-5 text-sm">
-            <dt className="text-ash">Painter mode</dt>
+          {/* data-slate */}
+          <dl className="grid grid-cols-[110px_1fr] gap-y-2.5 border-y border-rivet py-4 text-sm">
+            <dt className="font-mono text-[11px] uppercase tracking-widest text-ash">Mode</dt>
             <dd>{s.mode === "advanced" ? "Per unit (Advanced)" : "Whole army (Basic)"}</dd>
-            <dt className="text-ash">Lore</dt>
+            <dt className="font-mono text-[11px] uppercase tracking-widest text-ash">Lore</dt>
             <dd>{s.lore === "canon" ? "Canon" : "Custom / homebrew"}</dd>
             {s.styles.length > 0 && (
               <>
-                <dt className="text-ash">Style</dt>
+                <dt className="font-mono text-[11px] uppercase tracking-widest text-ash">Style</dt>
                 <dd>{s.styles.join(", ")}</dd>
               </>
             )}
+            <dt className="font-mono text-[11px] uppercase tracking-widest text-ash">Added</dt>
+            <dd>{new Date(s.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</dd>
           </dl>
+
+          <Credits s={s} />
 
           <ShareRow url={url} title={s.name} />
 

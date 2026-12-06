@@ -153,7 +153,7 @@ export function SchemeCard({ scheme, priority = false }: { scheme: CardScheme; m
         {/* palette bar */}
         <div className="flex h-2 gap-px border-y border-rivet bg-steel" aria-label={`Colors: ${scheme.colors.join(", ")}`} role="img">
           {(scheme.palette.length ? scheme.palette : ["#2a2e35"]).map((c, i) => (
-            <span key={i} className="flex-1" style={{ background: c }} title={scheme.colors[i]} />
+            <span key={i} className="flex-1" style={{ background: c, boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.14)" }} title={scheme.colors[i]} />
           ))}
         </div>
 

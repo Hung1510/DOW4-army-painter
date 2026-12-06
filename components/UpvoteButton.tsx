@@ -17,7 +17,7 @@ export function UpvoteButton({ code, upvotes, compact = false }: { code: string;
         toggleUpvote();
       }}
       className={`relative z-10 inline-flex items-center gap-1.5 transition ${
-        compact ? "px-1 py-1 font-mono text-xs" : "rounded-sm border px-2.5 py-1 text-sm font-semibold"
+        compact ? "px-1 py-1 font-mono text-[1em]" : "rounded-sm border px-2.5 py-1 text-sm font-semibold"
       } ${upvoted ? "border-toxic bg-toxic/10 text-toxic" : compact ? "text-ash hover:text-parchment" : "border-rivet hover:border-ash"}`}
     >
       <span aria-hidden>▲</span>

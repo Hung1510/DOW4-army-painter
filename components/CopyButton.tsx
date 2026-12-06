@@ -64,12 +64,12 @@ export function CopyButton({
         data-copy
         onClick={onClick}
         aria-label={`Copy scheme code ${code} for ${name}`}
-        className={`plate-cut relative z-10 flex w-full items-center justify-between gap-3 px-3 py-2.5 transition-colors ${
+        className={`plate-cut relative z-10 flex w-full items-center justify-between gap-3 transition-colors ${lg ? "px-5 py-4" : "px-3 py-2.5"} ${
           done ? "bg-toxic text-void" : "bg-gold/10 text-gold-bright ring-1 ring-inset ring-gold/50 hover:bg-gold hover:text-void"
         }`}
       >
-        <span className="font-mono text-base font-semibold tracking-[0.2em]">{code}</span>
-        <span className="flex items-center gap-1.5 font-display text-xs uppercase tracking-[0.25em]">
+        <span className={`font-mono font-semibold tracking-[0.2em] ${lg ? "text-3xl" : "text-base"}`}>{code}</span>
+        <span className={`flex items-center gap-1.5 font-display uppercase tracking-[0.25em] ${lg ? "text-sm" : "text-xs"}`}>
           {done ? "Copied ✔" : "Copy code"}
           {!done && <span className="kbd hidden xl:inline-grid" aria-hidden>C</span>}
         </span>
