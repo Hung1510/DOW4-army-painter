@@ -33,6 +33,7 @@ export type Scheme = {
   createdAt: string;
   credit: Credit;
   sourceUrl: string | null;
+  ownerId?: string | null; // account that submitted it (community schemes)
 };
 export type Painter = { slug: string; name: string; bio: string; joined: string; sourceUrl: string | null };
 export type { Request };
@@ -255,3 +256,9 @@ export function subfactionsOf(faction: string, list: Scheme[] = SCHEMES): Sub[] 
   return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 export const subHref = (faction: string, sub: string) => `/factions/${faction}/${slugify(sub)}`;
+
+/** Steam avatar the source site showed for this painter (used to auto-verify profile claims). */
+export const painterAvatar = (slug: string) =>
+  SCHEMES.find((s) => s.credit.painterSlug === slug && s.credit.painterAvatar)?.credit.painterAvatar ??
+  SCHEMES.find((s) => s.credit.creatorSlug === slug && s.credit.creatorAvatar)?.credit.creatorAvatar ??
+  null;

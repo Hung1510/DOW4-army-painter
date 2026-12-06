@@ -11,6 +11,7 @@ export const HOTKEYS: [string, string][] = [
   ["C", "Copy code of the hovered / focused card"],
   ["R", "Random scheme"],
   ["A", "Open My Army"],
+  ["X", "Add hovered card to Compare"],
   ["S", "Submit a scheme"],
   ["?", "Show this panel"],
   ["Esc", "Close panels / leave search"],
@@ -61,6 +62,13 @@ export function Hotkeys() {
         case "S":
           router.push("/submit");
           break;
+        case "x":
+        case "X": {
+          const card =
+            document.querySelector("[data-card]:focus-within") || document.querySelector("[data-card]:hover");
+          card?.querySelector<HTMLButtonElement>("button[aria-label*='compare']")?.click();
+          break;
+        }
         case "c":
         case "C": {
           const card =

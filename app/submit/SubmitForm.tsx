@@ -42,6 +42,19 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
   const [restored, setRestored] = useState(false);
   const [dup, setDup] = useState<Dup>({ state: "idle" });
   const [suggested, setSuggested] = useState<string[]>([]);
+  const [me, setMe] = useState<{ name: string } | null>(null);
+
+  // Signed in? Prefill the painter name; the server links the submission to the account.
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((m) => {
+        if (!m) return;
+        setMe(m);
+        setF((x) => (x.painter ? x : { ...x, painter: m.name }));
+      })
+      .catch(() => {});
+  }, []);
   const loaded = useRef(false);
 
   // Restore an unfinished draft (and the painter name you used last time)
@@ -200,6 +213,15 @@ export function SubmitForm({ colors: COLORS, styles: STYLES }: { colors: string[
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
       <div>
+        <p className="mb-4 text-sm text-ash">
+          {me ? (
+            <>Signed in as <strong className="text-parchment">{me.name}</strong> — this scheme will be linked to your account so you can edit it later.</>
+          ) : (
+            <>
+              <Link href="/login?next=/submit" className="text-gold hover:underline">Sign in</Link> to link submissions to your account and edit them later (optional).
+            </>
+          )}
+        </p>
         {restored && (
           <p className="mb-6 flex flex-wrap items-center justify-between gap-2 border border-gold/40 bg-gold/5 px-4 py-2.5 text-sm">
             <span>↺ Draft restored — pick up where you left off.</span>

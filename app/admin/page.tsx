@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { listPending, storageEnabled } from "@/lib/community";
 import { factionOf } from "@/lib/constants";
-import { decide, isAdmin, login } from "./actions";
+import { listClaims } from "@/lib/auth";
+import { decide, decideClaim, isAdmin, login } from "./actions";
 
 export const metadata: Metadata = { title: "Moderation", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -23,15 +24,46 @@ export default async function AdminPage() {
     );
   }
 
-  const items = await listPending();
+  const [items, claims] = await Promise.all([listPending(), listClaims()]);
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">Command</p>
-      <h1 className="mt-2 font-display text-4xl uppercase tracking-wide">Moderation queue ({items.length})</h1>
+      <h1 className="mt-2 font-display text-4xl uppercase tracking-wide">Moderation queue ({items.length + claims.length})</h1>
       {!storageEnabled && (
         <p className="mt-4 border border-blood/50 bg-blood/10 p-3 text-sm">Redis not connected — queue is in memory and resets on restart.</p>
       )}
-      {items.length === 0 && <p className="mt-8 text-ash">Nothing waiting. The Emperor is pleased.</p>}
+      {claims.length > 0 && (
+        <section className="mt-8" aria-labelledby="claims-h">
+          <h2 id="claims-h" className="font-display text-2xl uppercase tracking-wide">Profile claims ({claims.length})</h2>
+          <ul className="mt-4 space-y-3">
+            {claims.map((c) => (
+              <li key={c.id} className="hud flex flex-wrap items-start justify-between gap-4 p-5">
+                <div className="min-w-0 text-sm">
+                  <p>
+                    <strong>{c.userName}</strong> ({c.provider}
+                    {c.profileUrl && (
+                      <>
+                        {" · "}
+                        <a href={c.profileUrl} target="_blank" rel="noopener" className="text-gold-bright hover:underline">profile ↗</a>
+                      </>
+                    )}
+                    ) wants{" "}
+                    <Link href={`/painters/${c.painterSlug}`} className="text-gold-bright hover:underline">{c.painterName}</Link>
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-ash">“{c.evidence}”</p>
+                  <p className="mt-1 text-xs text-ash">{new Date(c.createdAt).toLocaleString("en-GB")}</p>
+                </div>
+                <form action={decideClaim} className="flex gap-2">
+                  <input type="hidden" name="id" value={c.id} />
+                  <button name="action" value="approve" className="bg-toxic px-4 py-2 font-display text-sm uppercase tracking-widest text-void">Approve</button>
+                  <button name="action" value="reject" className="border border-blood px-4 py-2 font-display text-sm uppercase tracking-widest text-blood">Reject</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {items.length === 0 && claims.length === 0 && <p className="mt-8 text-ash">Nothing waiting. The Emperor is pleased.</p>}
 
       <ul className="mt-8 space-y-6">
         {items.map((it) => (

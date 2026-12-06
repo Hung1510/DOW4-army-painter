@@ -52,6 +52,8 @@ export function Footer() {
             {[
               ["/schemes", "Browse all schemes"],
               ["/random", "Random scheme"],
+              ["/match", "Color Match"],
+              ["/compare", "Compare schemes"],
               ["/requests", "Open requests"],
               ["/painters", "Painter leaderboard"],
               ["/submit", "Submit a scheme"],

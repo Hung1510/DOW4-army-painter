@@ -34,6 +34,15 @@ Without an import the site runs on demo data. Re-run `npm run import` whenever y
 already-downloaded pages are cached in `.cache/` (use `--fresh` to refetch). If a page parses badly, check
 `data/imported/report.json`.
 
+## Accounts & painter profiles
+- **Sign in with Steam** (OpenID 2.0, verified server-side with Steam, no API key needed) or **Discord** (OAuth2, needs `DISCORD_CLIENT_ID/SECRET`).
+- Sessions: HMAC-signed, httpOnly cookie (`SESSION_SECRET`); users stored in Redis.
+- **Claim a painter profile** from `/me`. A Steam login whose avatar matches the painter's imported Steam avatar is verified instantly; other claims go to the `/admin` queue.
+- Verified painters edit notes, colors and tags of their schemes; submissions made while signed in are linked to the account.
+
+## Compare
+`/compare?s=a,b,c` puts up to three schemes side by side, with pairwise palette similarity (CIEDE2000) and differing rows flagged. Pick schemes with ⇄ on any card (hotkey `X`).
+
 ## Community screenshots
 Players can **paste** (Ctrl+V), drag or browse in-game screenshots, both when submitting a new scheme and on
 any existing scheme page ("Post your screenshots"). Images are resized to WebP in the browser, uploaded

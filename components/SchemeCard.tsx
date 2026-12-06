@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { BADGES, COLOR_HEX, factionOf, type CardScheme } from "@/lib/constants";
 import { ArmyButton } from "./ArmyButton";
+import { CompareToggle } from "./CompareToggle";
 import { CopyButton } from "./CopyButton";
 import { CopyCount } from "./LiveCounts";
 import { UpvoteButton } from "./UpvoteButton";
@@ -165,7 +166,10 @@ export function SchemeCard({ scheme, priority = false }: { scheme: CardScheme; m
             <span title="Times this code was copied">
               ⧉ <span className="text-parchment"><CopyCount code={scheme.code} base={scheme.copies} /></span> copies
             </span>
-            <ArmyButton slug={scheme.slug} name={scheme.name} />
+            <span className="flex gap-1.5">
+              <CompareToggle item={{ slug: scheme.slug, name: scheme.name, image: scheme.image }} />
+              <ArmyButton slug={scheme.slug} name={scheme.name} />
+            </span>
           </div>
         </div>
       </div>

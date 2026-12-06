@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { site } from "@/lib/site";
+import { AccountButton } from "./AccountButton";
 import { useArmy } from "./useArmy";
 
 const NAV = [
@@ -79,6 +80,7 @@ export function Header({ hud }: { hud: HudTotals }) {
           ★ <span className="hidden xl:inline">My Army</span>
           {army.length > 0 && <span className="bg-gold px-1.5 text-xs text-void">{army.length}</span>}
         </Link>
+        <AccountButton />
         <Link
           href="/submit"
           className="plate-cut hidden bg-gold px-4 py-2 font-display text-sm font-semibold uppercase tracking-widest text-void transition hover:bg-gold-bright sm:inline-block"
@@ -125,6 +127,9 @@ export function Header({ hud }: { hud: HudTotals }) {
                 </Link>
               </li>
             ))}
+            <li>
+              <AccountButton mobile />
+            </li>
           </ul>
         </nav>
       )}

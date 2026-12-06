@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddShots } from "@/components/AddShots";
 import { ArmyButton } from "@/components/ArmyButton";
+import { CompareToggle } from "@/components/CompareToggle";
 import { CopyButton } from "@/components/CopyButton";
 import { ShareRow } from "@/components/DetailActions";
 import { Gallery } from "@/components/Gallery";
@@ -284,6 +285,8 @@ export default async function SchemePage({ params }: Props) {
               <span className="mt-0.5 text-[10px] uppercase tracking-widest text-ash">My Army</span>
             </div>
           </div>
+
+          <CompareToggle item={{ slug: s.slug, name: s.name, image: s.images[0] ?? null }} large />
 
           {/* data-slate */}
           <dl className="grid grid-cols-[110px_1fr] gap-y-2.5 border-y border-rivet py-4 text-sm">

@@ -3,6 +3,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { grantPainter, takeClaim } from "@/lib/auth";
 import { approve, reject } from "@/lib/community";
 
 const COOKIE = "dow4_admin";
@@ -36,6 +37,16 @@ export async function decide(form: FormData) {
     }
   } else {
     await reject(id);
+  }
+  revalidatePath("/admin");
+}
+
+export async function decideClaim(form: FormData) {
+  if (!(await isAdmin())) return;
+  const claim = await takeClaim(String(form.get("id")));
+  if (claim && form.get("action") === "approve") {
+    await grantPainter(claim.userId, claim.painterSlug, "moderator");
+    revalidatePath(`/painters/${claim.painterSlug}`);
   }
   revalidatePath("/admin");
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { SCHEMES, getScheme, type Scheme } from "./data";
+import { COLOR_HEX, SCHEMES, getScheme, type Scheme } from "./data";
+import { getAllOverrides, getOverride, type SchemeOverride } from "./auth";
 import { K, redis } from "./redis";
 
 // Community uploads: new schemes and extra screenshots posted by players.
@@ -20,6 +21,8 @@ export type SchemePayload = {
   made: "self" | "found"; // "I made this" vs "I found it" → Creator / Shared find badge
   painter: string; // who is posting
   creator: string; // original creator when found
+  userId?: string | null; // signed-in submitter
+  painterSlug?: string | null; // their claimed painter profile, if any
 };
 
 export type Pending =
@@ -29,6 +32,18 @@ export type Pending =
 type PendingInput =
   | { kind: "scheme"; payload: SchemePayload; images: string[] }
   | { kind: "shots"; slug: string; schemeName: string; by: string; images: string[] };
+
+const applyOverride = (s: Scheme, o: SchemeOverride | null | undefined): Scheme =>
+  o
+    ? {
+        ...s,
+        description: o.description ?? s.description,
+        colors: o.colors ?? s.colors,
+        styles: o.styles ?? s.styles,
+        // palette follows the edited color list when the owner changed colors
+        palette: o.colors ? o.colors.map((c, i) => (s.colors[i] === c ? s.palette[i] : COLOR_HEX[c] ?? "#555")) : s.palette,
+      }
+    : s;
 
 // ---------- dev fallback ----------
 const g = globalThis as unknown as { __community?: { pending: Map<string, Pending>; community: Map<string, Scheme>; shots: Map<string, string[]>; rl: Map<string, number>; status: Map<string, string> } };
@@ -120,7 +135,7 @@ export async function approve(id: string) {
   const taken = new Set([...SCHEMES.map((s) => s.slug), ...(await getCommunitySchemes()).map((s) => s.slug)]);
   let slug = slugify(d.name) || d.code.toLowerCase();
   if (taken.has(slug)) slug = `${slug}-${slugify(d.code)}`;
-  const painterSlug = slugify(d.painter) || null;
+  const painterSlug = d.painterSlug || slugify(d.painter) || null;
 
   const scheme: Scheme = {
     slug,
@@ -148,6 +163,7 @@ export async function approve(id: string) {
       sharedByName: d.made === "found" ? d.painter : null,
     },
     sourceUrl: null,
+    ownerId: d.userId ?? null,
   };
   if (!redis) mem.community.set(slug, scheme);
   else await redis.hset(`${K}:community`, { [slug]: JSON.stringify(scheme) });
@@ -178,16 +194,17 @@ export async function getApprovedShots(slug: string): Promise<string[]> {
 
 /** Static archive + approved community schemes, newest community uploads included. */
 export async function getAllSchemes(): Promise<Scheme[]> {
-  const community = await getCommunitySchemes();
-  if (!community.length) return SCHEMES;
+  const [community, overrides] = await Promise.all([getCommunitySchemes(), getAllOverrides().catch(() => ({}) as Record<string, SchemeOverride>)]);
   const codes = new Set(SCHEMES.map((s) => s.code));
-  return [...SCHEMES, ...community.filter((c) => !codes.has(c.code))];
+  const all = community.length ? [...SCHEMES, ...community.filter((c) => !codes.has(c.code))] : SCHEMES;
+  return Object.keys(overrides).length ? all.map((s) => applyOverride(s, overrides[s.slug])) : all;
 }
 
 /** One scheme with any approved community screenshots appended. */
 export async function getSchemeWithShots(slug: string): Promise<Scheme | null> {
   const base = getScheme(slug) ?? (await getCommunitySchemes()).find((s) => s.slug === slug) ?? null;
   if (!base) return null;
-  const extra = await getApprovedShots(slug);
-  return extra.length ? { ...base, images: [...base.images, ...extra.filter((u) => !base.images.includes(u))] } : base;
+  const [extra, override] = await Promise.all([getApprovedShots(slug), getOverride(slug).catch(() => null)]);
+  const s = applyOverride(base, override);
+  return extra.length ? { ...s, images: [...s.images, ...extra.filter((u) => !s.images.includes(u))] } : s;
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { currentUser } from "@/lib/auth";
 import { addPending, getAllSchemes, rateLimit, type SchemePayload } from "@/lib/community";
 import { CODE_RE, FACTIONS, toCard } from "@/lib/data";
 import { MAX_SHOTS, clientId, isOurUpload } from "@/lib/uploads";
@@ -34,6 +35,11 @@ export async function POST(req: Request) {
     creator: str(b.creator, 60),
   };
   const images = (Array.isArray(b.images) ? b.images : []).filter(isOurUpload).slice(0, MAX_SHOTS);
+  const user = await currentUser();
+  if (user) {
+    p.userId = user.id;
+    p.painterSlug = user.painterSlug;
+  }
 
   if (!CODE_RE.test(p.code)) return NextResponse.json({ error: "Invalid scheme code" }, { status: 422 });
   if (p.name.length < 3) return NextResponse.json({ error: "Scheme name is too short" }, { status: 422 });

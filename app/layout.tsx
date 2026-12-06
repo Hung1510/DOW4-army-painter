@@ -6,6 +6,7 @@ import type { Metadata, Viewport } from "next";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { JsonLd } from "@/components/JsonLd";
+import { CompareTray } from "@/components/CompareTray";
 import { Hotkeys } from "@/components/Hotkeys";
 import { LiveCountsProvider } from "@/components/LiveCounts";
 import { ToastProvider } from "@/components/Toast";
@@ -88,6 +89,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main id="main">{children}</main>
           <Footer />
           <Hotkeys />
+          <CompareTray />
           <Tracker />
           </LiveCountsProvider>
         </ToastProvider>
