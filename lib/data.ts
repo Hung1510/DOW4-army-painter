@@ -12,6 +12,8 @@ export type Credit = {
   painterName: string | null;
   sharedBySlug: string | null; // who found & shared it ("shared by …")
   sharedByName: string | null;
+  creatorAvatar?: string | null;
+  painterAvatar?: string | null;
 };
 export type Scheme = {
   slug: string;
@@ -58,7 +60,17 @@ const paletteFromColors = (colors: string[]) => {
 };
 
 // ---------- build the dataset ----------
-type Imported = { source: string | null; importedAt: string | null; schemes: Array<Omit<Scheme, "palette" | "subfaction"> & { subfaction?: string | null; factionName?: string | null }> };
+type Imported = {
+  source: string | null;
+  importedAt: string | null;
+  schemes: Array<
+    Omit<Scheme, "palette" | "subfaction"> & {
+      subfaction?: string | null;
+      factionName?: string | null;
+      colorHex?: Record<string, string>;
+    }
+  >;
+};
 const imp = imported as unknown as Imported;
 
 export const IS_DEMO = !imp.schemes?.length;
@@ -85,7 +97,10 @@ function fromImported(): Scheme[] {
         ...s,
         slug,
         subfaction: s.subfaction ?? null,
-        palette: paletteFromColors(s.colors),
+        // use the source site's exact color swatches when available
+        palette: s.colorHex && Object.keys(s.colorHex).length
+          ? s.colors.map((c) => s.colorHex![c] ?? COLOR_HEX[c] ?? "#555")
+          : paletteFromColors(s.colors),
         images: s.images ?? [],
         createdAt: s.createdAt || "2026-01-01",
         sourceUrl: s.sourceUrl ?? null,
@@ -198,7 +213,8 @@ function byline(s: Scheme) {
   const c = s.credit;
   const byName = (c.badge === "shared" ? c.creatorName : c.painterName ?? c.creatorName) ?? "unknown";
   const byPrefix = c.badge === "creator" || c.badge === "shared" ? "made by" : "by";
-  return { byline: `${byPrefix} ${byName}`, byPrefix, byName };
+  const avatar = (c.badge === "shared" ? c.creatorAvatar : c.painterAvatar ?? c.creatorAvatar) ?? null;
+  return { byline: `${byPrefix} ${byName}`, byPrefix, byName, avatar };
 }
 
 export const toCard = (s: Scheme): CardScheme => ({

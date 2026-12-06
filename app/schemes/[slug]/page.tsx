@@ -190,7 +190,7 @@ export default async function SchemePage({ params }: Props) {
               </div>
             )}
           </div>
-          <ColorDots colors={s.colors} className="mt-3" />
+          <ColorDots colors={s.colors} palette={s.palette} className="mt-3" />
           <div className="mt-6">
             <AddShots slug={s.slug} name={s.name} empty={!s.images.length} />
           </div>

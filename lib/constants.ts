@@ -51,5 +51,5 @@ export type CardScheme = {
   slug: string; code: string; name: string; faction: string; subfaction: string | null;
   lore: "canon" | "custom"; mode: "basic" | "advanced"; palette: string[]; colors: string[]; styles: string[];
   upvotes: number; copies: number; createdAt: string; image: string | null; shots: number; badge: Badge;
-  byline: string; byPrefix: string; byName: string; painterSlug: string | null;
+  byline: string; byPrefix: string; byName: string; avatar: string | null; painterSlug: string | null;
 };

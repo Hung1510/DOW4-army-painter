@@ -29,7 +29,11 @@ export function BadgeChip({ badge, className = "" }: { badge: CardScheme["badge"
   );
 }
 
-export function Avatar({ name, className = "size-5 text-[10px]" }: { name: string; className?: string }) {
+export function Avatar({ name, src, className = "size-5 text-[10px]" }: { name: string; src?: string | null; className?: string }) {
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" aria-hidden className={`shrink-0 rounded-full object-cover ${className}`} loading="lazy" referrerPolicy="no-referrer" />;
+  }
   // deterministic tint per painter so the same name always gets the same color
   const hue = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
   return (
@@ -59,12 +63,12 @@ export function NoShot({ scheme, compact = false }: { scheme: Pick<CardScheme, "
   );
 }
 
-export function ColorDots({ colors, className = "" }: { colors: string[]; className?: string }) {
+export function ColorDots({ colors, palette, className = "" }: { colors: string[]; palette?: string[]; className?: string }) {
   if (!colors.length) return null;
   return (
     <ul className={`flex flex-wrap gap-1.5 ${className}`} aria-label={`Colors: ${colors.join(", ")}`}>
-      {colors.map((c) => (
-        <li key={c} title={c} className="size-3.5 rounded-full border border-white/25" style={{ background: COLOR_HEX[c] ?? "#555" }} />
+      {colors.map((c, i) => (
+        <li key={c} title={c} className="size-3.5 rounded-full border border-white/25" style={{ background: palette?.[i] ?? COLOR_HEX[c] ?? "#555" }} />
       ))}
     </ul>
   );
@@ -122,10 +126,10 @@ export function SchemeCard({ scheme, priority = false }: { scheme: CardScheme; m
           </p>
           <p className="flex min-w-0 items-center gap-1.5 text-sm text-ash">
             <span className="shrink-0 whitespace-nowrap">{scheme.byPrefix}</span>
-            <Avatar name={scheme.byName} />
+            <Avatar name={scheme.byName} src={scheme.avatar} />
             <span className="truncate font-semibold text-parchment">{scheme.byName}</span>
           </p>
-          <ColorDots colors={scheme.colors} />
+          <ColorDots colors={scheme.colors} palette={scheme.palette} />
 
           <div className="mt-auto pt-1">
             <CopyButton code={scheme.code} name={scheme.name} variant="split" />
